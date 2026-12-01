@@ -1,5 +1,6 @@
-import { Controller, Get } from '@nestjs/common';
+import { Controller, Get, NotFoundException } from '@nestjs/common';
 import { ApiOkResponse, ApiTags } from '@nestjs/swagger';
+import { tariffsEnabled } from '../billing/plan-policy';
 import { ApiStandardErrors } from '../common/swagger/api-standard-errors.decorator';
 import { LegalDocsService } from '../legal-docs/legal-docs.service';
 
@@ -21,6 +22,9 @@ export class PublicOfferController {
     },
   })
   async getCurrent() {
+    if (!tariffsEnabled()) {
+      throw new NotFoundException('Public offer not found');
+    }
     const doc = await this.legalDocs.getCurrent('offer');
     return { version: doc.version, markdown: doc.markdown };
   }

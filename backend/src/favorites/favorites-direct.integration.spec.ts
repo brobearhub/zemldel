@@ -28,7 +28,7 @@ describe.skipIf(!local)(
       emitConversationChanged: vi.fn(),
     };
     beforeAll(async () => {
-      vi.stubEnv('PLAN_ENFORCEMENT_ENABLED', '1');
+      vi.stubEnv('TARIFFS_ENABLED', '1');
       admin = new Pool({ connectionString: url });
       await admin.query(`CREATE SCHEMA "${schema}"`);
       const migrated = new URL(url!);

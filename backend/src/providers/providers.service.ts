@@ -35,6 +35,7 @@ import {
   providerSlugTaken,
 } from './provider-slug-availability';
 import { LegalDocsService } from '../legal-docs/legal-docs.service';
+import { tariffsEnabled } from '../billing/plan-policy';
 import { S3Service } from '../storage/s3.service';
 import {
   serviceGeographySelect,
@@ -746,9 +747,18 @@ export class ProvidersService {
       }
     }
 
-    const offerVersions = await this.legalDocs.assertCurrentVersions({
-      offer: body.offerVersion,
-    });
+    let verifiedOfferVersion: string | null = null;
+    if (tariffsEnabled()) {
+      if (!body.offerVersion?.trim()) {
+        throw new BadRequestException(
+          'Нужно подтвердить ознакомление с офертой на платные услуги',
+        );
+      }
+      const offerVersions = await this.legalDocs.assertCurrentVersions({
+        offer: body.offerVersion,
+      });
+      verifiedOfferVersion = offerVersions.offer;
+    }
 
     const provider = await this.prisma
       .$transaction(async (tx) => {
@@ -810,14 +820,16 @@ export class ProvidersService {
           },
         });
 
-        await tx.legalAcceptance.create({
-          data: {
-            userId,
-            docId: 'OFFER',
-            version: offerVersions.offer,
-            context: 'PROVIDER_ONBOARDING',
-          },
-        });
+        if (verifiedOfferVersion !== null) {
+          await tx.legalAcceptance.create({
+            data: {
+              userId,
+              docId: 'OFFER',
+              version: verifiedOfferVersion,
+              context: 'PROVIDER_ONBOARDING',
+            },
+          });
+        }
 
         return createdProvider;
       })

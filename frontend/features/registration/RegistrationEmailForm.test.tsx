@@ -1,5 +1,6 @@
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { useState } from "react";
+import { METRIKA_COUNTER_ID } from "@/shared/lib/metrika";
 import { RegistrationEmailForm } from "./RegistrationEmailForm";
 import {
   clearRegistrationProgress,
@@ -28,6 +29,7 @@ function Flow({ mode = "signup" }: { mode?: "signup" | "signin" }) {
 
 afterEach(() => {
   clearRegistrationProgress();
+  delete window.ym;
   vi.unstubAllGlobals();
   vi.clearAllMocks();
   vi.useRealTimers();
@@ -122,4 +124,69 @@ it("отправляет фактические значения полей пр
   await screen.findByText("Подтверждено");
   expect(JSON.parse(fetchMock.mock.calls[0][1].body)).toEqual({ email });
   expect(JSON.parse(fetchMock.mock.calls[1][1].body)).toEqual({ email, code: "0042" });
+});
+
+it("показывает подсказку про папку «Спам» и отправляет цели воронки только при первичной регистрации", async () => {
+  const ym = vi.fn();
+  window.ym = ym;
+  const resendAt = new Date(Date.now() + 60_000).toISOString();
+  const fetchMock = vi.fn()
+    .mockResolvedValueOnce(Response.json({ status: "verification_required", accountKind: "CUSTOMER", resendAt }))
+    .mockResolvedValueOnce(Response.json({ status: "registration_required", accountKind: "CUSTOMER", email }));
+  vi.stubGlobal("fetch", fetchMock);
+
+  render(<Flow />);
+  fireEvent.change(screen.getByLabelText("Email"), { target: { value: email } });
+  fireEvent.click(screen.getByRole("button", { name: "Получить код" }));
+
+  const codeInput = await screen.findByLabelText("Код из письма");
+  expect(screen.getByText("Если письма нет во «Входящих», проверьте папку «Спам».")).toBeVisible();
+
+  fireEvent.change(codeInput, { target: { value: "0123" } });
+  fireEvent.click(screen.getByRole("button", { name: "Подтвердить email" }));
+  await screen.findByText("Подтверждено");
+
+  expect(ym.mock.calls).toEqual([
+    [METRIKA_COUNTER_ID, "reachGoal", "signup_code_requested", { account: "customer" }],
+    [METRIKA_COUNTER_ID, "reachGoal", "signup_code_sent", { account: "customer" }],
+    [METRIKA_COUNTER_ID, "reachGoal", "signup_email_verified", { account: "customer" }],
+  ]);
+});
+
+it("скрывает подсказку про «Спам» при codeUnavailable и не отправляет цели при повторе кода или входе", async () => {
+  const ym = vi.fn();
+  window.ym = ym;
+  const resendAt = new Date(Date.now() - 1000).toISOString();
+  const fetchMock = vi.fn()
+    .mockResolvedValueOnce(Response.json({ status: "verification_required", codeUnavailable: true, resendAt }))
+    .mockResolvedValueOnce(Response.json({ status: "verification_required", resendAt: new Date(Date.now() + 60_000).toISOString() }));
+  vi.stubGlobal("fetch", fetchMock);
+
+  const { unmount } = render(<Flow />);
+  fireEvent.change(screen.getByLabelText("Email"), { target: { value: email } });
+  fireEvent.click(screen.getByRole("button", { name: "Получить код" }));
+
+  await screen.findByLabelText("Код из письма");
+  expect(screen.queryByText("Если письма нет во «Входящих», проверьте папку «Спам».")).not.toBeInTheDocument();
+
+  fireEvent.click(screen.getByRole("button", { name: "Отправить новый код" }));
+  await waitFor(() => expect(screen.getByLabelText("Код из письма")).toBeEnabled());
+  expect(ym).toHaveBeenCalledTimes(2);
+  expect(ym.mock.calls.map((call) => call[2])).toEqual(["signup_code_requested", "signup_code_sent"]);
+
+  unmount();
+  ym.mockClear();
+  const signinFetch = vi.fn()
+    .mockResolvedValueOnce(Response.json({ status: "verification_required", resendAt: new Date(Date.now() + 60_000).toISOString() }))
+    .mockResolvedValueOnce(Response.json({ status: "password_required", email }));
+  vi.stubGlobal("fetch", signinFetch);
+
+  render(<Flow mode="signin" />);
+  fireEvent.change(screen.getByLabelText("Email"), { target: { value: email } });
+  fireEvent.click(screen.getByRole("button", { name: "Продолжить" }));
+  const input = await screen.findByLabelText("Код из письма");
+  fireEvent.change(input, { target: { value: "1234" } });
+  fireEvent.click(screen.getByRole("button", { name: "Подтвердить email" }));
+  await waitFor(() => expect(verifiedPassword).toHaveBeenCalledWith(email));
+  expect(ym).not.toHaveBeenCalled();
 });

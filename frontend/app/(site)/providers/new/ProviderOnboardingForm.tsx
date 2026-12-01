@@ -19,6 +19,7 @@ import {
 } from "@mui/material";
 import type { CitySuggestItemDto } from "@/entities/city";
 import { sitePageContainerSx } from "@/shared/config/site-layout";
+import { useTariffsEnabled } from "@/shared/config/tariffs-config";
 import { LocationField } from "@/features/select-city";
 import Link from "@/shared/ui/Link";
 import {
@@ -61,10 +62,12 @@ export function ProviderOnboardingForm({ returnTo }: { returnTo?: string } = {})
   const [offerAcknowledged, setOfferAcknowledged] = useState(false);
   const [offerVersion, setOfferVersion] = useState<string | null>(null);
   const [offerLoadError, setOfferLoadError] = useState<string | null>(null);
+  const tariffsEnabled = useTariffsEnabled();
 
   const isCompany = type === "COMPANY";
 
   useEffect(() => {
+    if (!tariffsEnabled) return;
     let cancelled = false;
     async function loadOfferVersion() {
       try {
@@ -91,7 +94,7 @@ export function ProviderOnboardingForm({ returnTo }: { returnTo?: string } = {})
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [tariffsEnabled]);
 
   function clearField(key: keyof ProviderOnboardingFieldErrors) {
     setFieldErrors((current) => {
@@ -150,7 +153,8 @@ export function ProviderOnboardingForm({ returnTo }: { returnTo?: string } = {})
     setFieldErrors(nextErrors);
     if (hasProviderOnboardingFieldErrors(nextErrors)) return;
 
-    if (!offerAcknowledged || !offerVersion || !type || !city?.id) {
+    if (!type || !city?.id) return;
+    if (tariffsEnabled && (!offerAcknowledged || !offerVersion)) {
       setError("Нужно подтвердить ознакомление с офертой на платные услуги");
       return;
     }
@@ -166,7 +170,7 @@ export function ProviderOnboardingForm({ returnTo }: { returnTo?: string } = {})
           type,
           jobTitle: jobTitle.trim(),
           cityId: city.id,
-          offerVersion,
+          ...(tariffsEnabled && offerVersion ? { offerVersion } : {}),
           legal: isCompany
             ? { legalName: legalName.trim() }
             : {
@@ -255,7 +259,7 @@ export function ProviderOnboardingForm({ returnTo }: { returnTo?: string } = {})
                 {error}
               </Alert>
             ) : null}
-            {offerLoadError ? (
+            {tariffsEnabled && offerLoadError ? (
               <Alert severity="error" role="alert">
                 {offerLoadError}
               </Alert>
@@ -412,47 +416,49 @@ export function ProviderOnboardingForm({ returnTo }: { returnTo?: string } = {})
                   </Stack>
                 ) : null}
 
-                <FormControlLabel
-                  control={
-                    <Checkbox
-                      checked={offerAcknowledged}
-                      onChange={(event) =>
-                        setOfferAcknowledged(event.target.checked)
-                      }
-                      disabled={loading || !offerVersion}
-                    />
-                  }
-                  label={
-                    <Typography
-                      variant="body2"
-                      sx={{ color: "text.secondary" }}
-                    >
-                      Ознакомлен(а) с{" "}
-                      <Link
-                        href="/offer"
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        sx={{
-                          color: "inherit",
-                          fontWeight: 700,
-                          textDecoration: "underline",
-                        }}
+                {tariffsEnabled ? (
+                  <FormControlLabel
+                    control={
+                      <Checkbox
+                        checked={offerAcknowledged}
+                        onChange={(event) =>
+                          setOfferAcknowledged(event.target.checked)
+                        }
+                        disabled={loading || !offerVersion}
+                      />
+                    }
+                    label={
+                      <Typography
+                        variant="body2"
+                        sx={{ color: "text.secondary" }}
                       >
-                        офертой
-                      </Link>
-                      {offerVersion ? ` (версия ${offerVersion})` : ""}. Галочка
-                      подтверждает, что текст оферты прочитан. Подключение и
-                      оплата услуг выполняются отдельно.
-                    </Typography>
-                  }
-                  sx={{ alignItems: "flex-start", m: 0 }}
-                />
+                        Ознакомлен(а) с{" "}
+                        <Link
+                          href="/offer"
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          sx={{
+                            color: "inherit",
+                            fontWeight: 700,
+                            textDecoration: "underline",
+                          }}
+                        >
+                          офертой
+                        </Link>
+                        {offerVersion ? ` (версия ${offerVersion})` : ""}. Галочка
+                        подтверждает, что текст оферты прочитан. Подключение и
+                        оплата услуг выполняются отдельно.
+                      </Typography>
+                    }
+                    sx={{ alignItems: "flex-start", m: 0 }}
+                  />
+                ) : null}
 
                 <Button
                   type="submit"
                   variant="contained"
                   loading={loading}
-                  disabled={!offerAcknowledged || !offerVersion || avatarProcessing}
+                  disabled={(tariffsEnabled && (!offerAcknowledged || !offerVersion)) || avatarProcessing}
                   sx={{ alignSelf: "flex-start" }}
                 >
                   Создать профиль

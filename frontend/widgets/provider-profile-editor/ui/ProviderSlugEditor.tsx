@@ -17,6 +17,7 @@ import {
   Typography,
 } from "@mui/material";
 import Link from "@/shared/ui/Link";
+import { useTariffsEnabled } from "@/shared/config/tariffs-config";
 import { money, statusNames, type BillingOrder } from "@/widgets/billing/model";
 
 type SlugOrder = BillingOrder & {
@@ -76,6 +77,7 @@ export function ProviderSlugEditor({
   onChanged: (slug: string) => void;
 }) {
   const router = useRouter();
+  const tariffsEnabled = useTariffsEnabled();
   const endpoint = `/api/billing/providers/${providerId}`;
   const [editing, setEditing] = useState(false);
   const [value, setValue] = useState(slug);
@@ -85,6 +87,7 @@ export function ProviderSlugEditor({
   const [error, setError] = useState("");
   const [status, setStatus] = useState<Status | null>(null);
   const [quote, setQuote] = useState<Quote | null>(null);
+  const [confirmFreeSlug, setConfirmFreeSlug] = useState<string | null>(null);
   const [accepted, setAccepted] = useState(false);
   const operation = useRef<{ slug: string; id: string } | null>(null);
   const normalized = value.trim().toLowerCase();
@@ -184,6 +187,16 @@ export function ProviderSlugEditor({
     setBusy(true);
     setError("");
     try {
+      if (!tariffsEnabled) {
+        const check = await read<{ available: boolean }>(
+          await fetch(
+            `/api/providers/slug-check?slug=${encodeURIComponent(normalized)}`,
+          ),
+        );
+        if (!check.available) throw new Error("Этот адрес занят");
+        setConfirmFreeSlug(normalized);
+        return;
+      }
       const result = await read<Quote>(
         await fetch(`${endpoint}/slug-quote`, {
           method: "POST",
@@ -197,6 +210,32 @@ export function ProviderSlugEditor({
     } catch (cause) {
       setError(
         cause instanceof Error ? cause.message : "Не удалось проверить адрес",
+      );
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function applyFree() {
+    if (!confirmFreeSlug || busy) return;
+    setBusy(true);
+    setError("");
+    try {
+      const result = await read<{ slug: string; nextChangeAt?: string | null }>(
+        await fetch(`${endpoint}/slug-apply`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ slug: confirmFreeSlug }),
+        }),
+      );
+      setConfirmFreeSlug(null);
+      setEditing(false);
+      onChanged(result.slug);
+      router.refresh();
+      await loadStatus().catch(() => undefined);
+    } catch (cause) {
+      setError(
+        cause instanceof Error ? cause.message : "Не удалось изменить адрес",
       );
     } finally {
       setBusy(false);
@@ -475,8 +514,9 @@ export function ProviderSlugEditor({
       </Stack>
       {canEdit && (
         <Typography variant="caption" sx={{ color: "warning.main" }}>
-          Смена адреса — {money(status?.amount ?? 100000)} ₽, отдельно от
-          тарифа. Один раз в месяц.
+          {tariffsEnabled
+            ? `Смена адреса — ${money(status?.amount ?? 100000)} ₽, отдельно от тарифа. Один раз в месяц.`
+            : "Менять адрес можно один раз в месяц."}
           {cooldown && status?.nextChangeAt
             ? ` Следующая смена доступна с ${new Date(status.nextChangeAt).toLocaleDateString("ru-RU")}.`
             : ""}
@@ -522,9 +562,53 @@ export function ProviderSlugEditor({
           </Alert>
         )
       )}
-      {error && !quote && <Alert severity="error">{error}</Alert>}
+      {error && !quote && !confirmFreeSlug && (
+        <Alert severity="error">{error}</Alert>
+      )}
       <Dialog
-        open={Boolean(quote)}
+        open={!tariffsEnabled && Boolean(confirmFreeSlug)}
+        onClose={() => {
+          if (!busy) setConfirmFreeSlug(null);
+        }}
+        maxWidth="sm"
+        fullWidth
+        aria-labelledby="slug-free-title"
+      >
+        <DialogTitle id="slug-free-title">Смена адреса профиля</DialogTitle>
+        <DialogContent>
+          <Stack spacing={2}>
+            <Typography
+              sx={{
+                color: "text.primary",
+                overflowWrap: "anywhere",
+              }}
+            >
+              {baseUrl}
+              {confirmFreeSlug}
+            </Typography>
+            <Alert severity="success">Адрес доступен</Alert>
+            <Typography variant="body2">
+              Менять адрес можно один раз в месяц. Старый адрес перестанет
+              вести на ваш профиль — обновите ссылки, которыми вы поделились.
+            </Typography>
+            {error && <Alert severity="error">{error}</Alert>}
+          </Stack>
+        </DialogContent>
+        <DialogActions>
+          <Button disabled={busy} onClick={() => setConfirmFreeSlug(null)}>
+            Отмена
+          </Button>
+          <Button
+            variant="contained"
+            loading={busy}
+            onClick={() => void applyFree()}
+          >
+            Изменить адрес
+          </Button>
+        </DialogActions>
+      </Dialog>
+      <Dialog
+        open={tariffsEnabled && Boolean(quote)}
         onClose={() => {
           if (!busy) setQuote(null);
         }}

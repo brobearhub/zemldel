@@ -4,11 +4,16 @@ import { useEffect, useRef, useState, type FormEvent } from "react";
 import { Alert, Box, Button, Stack, TextField, Typography } from "@mui/material";
 import type { AccountKind } from "@/core/auth/authorization";
 import { INVALID_CONTACT_EMAIL_MESSAGE, normalizeContactEmailInput } from "@/shared/lib/contact-email";
+import { reachMetrikaGoal } from "@/shared/lib/metrika";
 import {
   clearRegistrationProgress,
   saveRegistrationProgress,
   type RegistrationProgress,
 } from "./registration-progress";
+
+function toGoalAccount(kind: AccountKind | null | undefined): "customer" | "provider" | undefined {
+  return kind === "PROVIDER" ? "provider" : kind === "CUSTOMER" ? "customer" : undefined;
+}
 
 type Props = {
   mode?: "signup" | "signin";
@@ -64,10 +69,14 @@ export function RegistrationEmailForm({
 
   async function sendCode(submittedEmail?: string) {
     if (blocked || (challenge && secondsLeft > 0)) return;
+    const isInitialRequest = !challenge;
     const address = normalizeContactEmailInput(fixedEmail ?? challenge?.email ?? submittedEmail ?? email).email?.toLowerCase();
     if (!address) {
       setError(INVALID_CONTACT_EMAIL_MESSAGE);
       return;
+    }
+    if (mode === "signup" && isInitialRequest) {
+      reachMetrikaGoal("signup_code_requested", { account: toGoalAccount(accountKind) });
     }
     setError(null);
     setBusy("send");
@@ -92,6 +101,9 @@ export function RegistrationEmailForm({
       if (data.status !== "verification_required" || typeof data.resendAt !== "string" || !Number.isFinite(Date.parse(data.resendAt))) {
         setError("Не удалось получить код. Попробуйте ещё раз.");
         return;
+      }
+      if (mode === "signup" && isInitialRequest) {
+        reachMetrikaGoal("signup_code_sent", { account: toGoalAccount(data.accountKind ?? accountKind) });
       }
       setCode("");
       setNow(Date.now());
@@ -142,6 +154,11 @@ export function RegistrationEmailForm({
         setError("Не удалось подтвердить email. Попробуйте ещё раз.");
         return;
       }
+      if (mode === "signup") {
+        reachMetrikaGoal("signup_email_verified", {
+          account: toGoalAccount(data.accountKind ?? challenge.accountKind ?? accountKind),
+        });
+      }
       const next: RegistrationProgress = {
         stage: "verified",
         email: challenge.email,
@@ -182,6 +199,11 @@ export function RegistrationEmailForm({
               {challenge.codeUnavailable ? "Чтобы продолжить, запросите новый код для" : "Введите код из письма, отправленного на"}{" "}
               <strong>{challenge.email}</strong>.
             </Typography>
+            {!challenge.codeUnavailable ? (
+              <Typography variant="body2" sx={{ opacity: 0.85, overflowWrap: "anywhere" }}>
+                Если письма нет во «Входящих», проверьте папку «Спам».
+              </Typography>
+            ) : null}
             <TextField
               key="code"
               label="Код из письма"

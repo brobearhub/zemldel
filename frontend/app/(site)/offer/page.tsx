@@ -6,12 +6,18 @@ export const metadata = publicPageMetadata(
   "/offer",
 );
 
+import { notFound } from "next/navigation";
 import { Alert, Container, Paper, Stack, Typography } from "@mui/material";
 import { sitePageContainerSx } from "@/shared/config/site-layout";
+import { getTariffsEnabled } from "@/shared/config/tariffs.server";
 import { loadLegalDoc } from "@/shared/lib/server";
 import { Markdown } from "@/shared/ui/Markdown";
 
+export const dynamic = "force-dynamic";
+
 export default async function PublicOfferPage() {
+  if (!(await getTariffsEnabled())) notFound();
+
   let error: string | null = null;
   let markdown: string | null = null;
   let version: string | null = null;

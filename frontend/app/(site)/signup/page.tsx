@@ -37,6 +37,7 @@ import { themedAuthBackground } from "@/app/(site)/auth-background";
 import { LogoIcon } from "@/shared/ui/LogoIcon";
 import { RainGlassPaper } from "@/shared/ui/RainGlassPaper";
 import { PasswordVisibilityButton } from "@/shared/ui/PasswordVisibilityButton";
+import { reachMetrikaGoal } from "@/shared/lib/metrika";
 import { DUPLICATE_EMAIL_MESSAGE, hasSignupFieldErrors, SIGNUP_PASSWORD_MIN_LENGTH, validateSignupForm } from "./validate-signup-form";
 
 type LegalDocId = "terms" | "privacy" | "consent";
@@ -457,6 +458,10 @@ function SignUpPageContent() {
       }
 
       clearRegistrationProgress();
+      reachMetrikaGoal("signup_completed", {
+        account: accountKind === "PROVIDER" ? "provider" : "customer",
+        intent: invitationPath ? "invitation" : isRequestIntent ? "service-request" : "direct",
+      });
       submitted.current = true;
       const signInRes = await signIn("credentials", {
         email,
@@ -555,12 +560,18 @@ function SignUpPageContent() {
       <SignUpKindChoice
         verifiedEmail={email}
         onChangeEmail={changeVerifiedEmail}
-        onChoose={chooseAccount}
+        onChoose={(account) => {
+          reachMetrikaGoal("signup_role_selected", { account });
+          chooseAccount(account);
+        }}
       />
     );
   }
 
-  const registrationTitle = accountKind === "PROVIDER" ? "Регистрация исполнителя" : "Вы зарегистрированы!";
+  const registrationTitle = accountKind === "PROVIDER" ? "Регистрация исполнителя" : "Завершите регистрацию";
+  const registrationSubtitle = accountKind === "PROVIDER"
+    ? "Почта подтверждена — придумайте пароль для входа"
+    : "Почта подтверждена — укажите имя, город и пароль";
   const emailHelper = emailError ?? "Почта подтверждена";
 
   return (
@@ -675,9 +686,7 @@ function SignUpPageContent() {
                 </Typography>
                 <Box aria-hidden sx={{ flex: "0 0 44px" }} />
               </Box>
-              {accountKind === "CUSTOMER" ? (
-                <Typography sx={{ textAlign: "center" }}>Введите данные пользователя</Typography>
-              ) : null}
+              <Typography sx={{ textAlign: "center" }}>{registrationSubtitle}</Typography>
               {isRequestIntent ? (
                 <Typography variant="body2" sx={{ textAlign: "center", mt: 1 }}>
                   Уже есть аккаунт? <Link href={signInHref} style={{ color: "inherit", fontWeight: 700 }}>Войти и продолжить</Link>

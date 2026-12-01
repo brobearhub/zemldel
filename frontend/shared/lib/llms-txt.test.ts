@@ -39,6 +39,13 @@ describe("buildLlmsTxt", () => {
 
     expect(text).not.toContain("Актуальный список открывается на главной странице.");
     expect(text).toContain("[Кадастр участок](https://zemledel.pro/service-categories/a%2Fb):");
-    expect(text).toContain("[Оферта на оказание платных услуг](https://zemledel.pro/offer):");
+    expect(text).not.toContain("/offer");
+
+    const withTariffs = buildLlmsTxt(
+      "https://zemledel.pro",
+      [{ id: "root", slug: "a/b", name: "Кадастр [участок]", parentId: null }],
+      { tariffsEnabled: true },
+    );
+    expect(withTariffs).toContain("[Оферта на оказание платных услуг](https://zemledel.pro/offer):");
   });
 });

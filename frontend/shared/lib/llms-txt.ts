@@ -29,7 +29,11 @@ function pageLink(origin: string, path: string, label: string, description: stri
  * Индекс сайта в формате https://llmstxt.org.
  * Чистая сборка текста: откуда брать категории, решает вызывающий код.
  */
-export function buildLlmsTxt(origin: string, categories: readonly LlmsCategory[]): string {
+export function buildLlmsTxt(
+  origin: string,
+  categories: readonly LlmsCategory[],
+  options?: { readonly tariffsEnabled?: boolean },
+): string {
   const base = origin.replace(/\/$/, "");
   const roots = categories.filter(
     (category) => category.parentId == null && category.slug.trim() !== "" && category.name.trim() !== "",
@@ -44,6 +48,10 @@ export function buildLlmsTxt(origin: string, categories: readonly LlmsCategory[]
           )
           .join("\n")
       : "- Актуальный список открывается на главной странице.";
+
+  const offerLine = options?.tariffsEnabled
+    ? `\n${pageLink(base, "/offer", "Оферта на оказание платных услуг", "условия платных услуг")}`
+    : "";
 
   return `# Земледел
 
@@ -73,8 +81,7 @@ ${categoryLines}
 
 ${pageLink(base, "/terms", "Пользовательское соглашение", "правила использования платформы")}
 ${pageLink(base, "/privacy", "Политика обработки персональных данных", "какие данные собираются и зачем")}
-${pageLink(base, "/consent", "Согласие на обработку персональных данных", "текст согласия пользователя")}
-${pageLink(base, "/offer", "Оферта на оказание платных услуг", "условия платных услуг")}
+${pageLink(base, "/consent", "Согласие на обработку персональных данных", "текст согласия пользователя")}${offerLine}
 
 ## Для поисковых систем
 

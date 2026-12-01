@@ -1,5 +1,6 @@
-import { Controller, Get, Param } from '@nestjs/common';
+import { Controller, Get, NotFoundException, Param } from '@nestjs/common';
 import { ApiOkResponse, ApiTags } from '@nestjs/swagger';
+import { tariffsEnabled } from '../billing/plan-policy';
 import { ApiStandardErrors } from '../common/swagger/api-standard-errors.decorator';
 import { LegalDocsService } from './legal-docs.service';
 
@@ -23,6 +24,9 @@ export class LegalDocsController {
     },
   })
   getCurrent(@Param('docId') docId: string) {
+    if (docId.trim().toLowerCase() === 'offer' && !tariffsEnabled()) {
+      throw new NotFoundException('Legal doc not found: offer');
+    }
     return this.legalDocs.requireDoc(docId);
   }
 }

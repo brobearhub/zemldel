@@ -8,9 +8,14 @@ import {
 } from './billing-catalog';
 
 export type Plan = 'STANDARD' | 'LITE' | 'BUSINESS';
-// Explicit zero is an emergency override; tariff enforcement is on by default.
-export function planEnforcementEnabled() {
-  return process.env.PLAN_ENFORCEMENT_ENABLED !== '0';
+// Disabled by default; set TARIFFS_ENABLED=1 (or true) to enable tariffs, offer, and plan limits.
+export function tariffsEnabled(env: NodeJS.ProcessEnv = process.env): boolean {
+  const value = env.TARIFFS_ENABLED?.trim().toLowerCase();
+  return value === '1' || value === 'true';
+}
+
+export function planEnforcementEnabled(): boolean {
+  return tariffsEnabled();
 }
 export const PLAN_LIMITS = {
   STANDARD: {

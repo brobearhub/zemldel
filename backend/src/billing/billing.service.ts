@@ -2,6 +2,7 @@ import {
   effectivePlan,
   entitlementPlan,
   planEnforcementEnabled,
+  tariffsEnabled,
   nextMidnight,
   PLAN_LIMITS,
   upgradeAmount,
@@ -201,6 +202,9 @@ export class BillingService {
     expectedRenewalAmount?: number,
   ) {
     await this.authorize(userId, providerId, true);
+    if (!tariffsEnabled()) {
+      throw new ForbiddenException('Тарифы и платные услуги отключены');
+    }
     if (product === 'REPLIES_10')
       throw new BadRequestException(
         'Отклики на свободные заявки без ограничений',
@@ -685,6 +689,9 @@ export class BillingService {
   }
   async quote(userId: string, providerId: string, product: BillingProduct) {
     await this.authorize(userId, providerId, true);
+    if (!tariffsEnabled()) {
+      throw new ForbiddenException('Тарифы и платные услуги отключены');
+    }
     if (product === 'REPLIES_10')
       throw new BadRequestException(
         'Отклики на свободные заявки без ограничений',
@@ -864,8 +871,11 @@ export class BillingService {
       nextChangeAt: provider.slugChangedAt
         ? addCalendarMonths(provider.slugChangedAt, 1)
         : null,
-      amount: BILLING_PRODUCTS.PROVIDER_SLUG_CHANGE.amount,
-      enabled: this.paymentEnabled(),
+      amount: tariffsEnabled()
+        ? BILLING_PRODUCTS.PROVIDER_SLUG_CHANGE.amount
+        : 0,
+      enabled: tariffsEnabled() ? this.paymentEnabled() : true,
+      tariffsEnabled: tariffsEnabled(),
       order: order
         ? {
             ...this.view(order),
@@ -880,6 +890,9 @@ export class BillingService {
 
   async slugQuote(userId: string, providerId: string, slug: string) {
     await this.authorize(userId, providerId, true);
+    if (!tariffsEnabled()) {
+      throw new ForbiddenException('Тарифы и платные услуги отключены');
+    }
     const target = slug.trim().toLowerCase();
     if (!CUSTOM_SLUG_PATTERN.test(target))
       throw new BadRequestException(
@@ -935,6 +948,9 @@ export class BillingService {
     },
   ) {
     await this.authorize(userId, providerId, true);
+    if (!tariffsEnabled()) {
+      throw new ForbiddenException('Тарифы и платные услуги отключены');
+    }
     const target = input.slug.trim().toLowerCase();
     if (!CUSTOM_SLUG_PATTERN.test(target))
       throw new BadRequestException(
@@ -1017,6 +1033,38 @@ export class BillingService {
       return { order, created: true };
     });
     return created ? this.initialize(order) : this.view(order);
+  }
+
+  async applyFreeSlugChange(userId: string, providerId: string, slug: string) {
+    if (tariffsEnabled()) {
+      throw new ForbiddenException('Для смены адреса требуется оплата');
+    }
+    await this.authorize(userId, providerId, true);
+    const target = slug.trim().toLowerCase();
+    if (!CUSTOM_SLUG_PATTERN.test(target))
+      throw new BadRequestException(
+        'Введите только английские буквы и цифры, до 64 символов',
+      );
+    return this.prisma.$transaction(async (tx) => {
+      await this.lock(tx, providerId);
+      await lockProviderSlugs(tx);
+      const provider = await tx.provider.findUniqueOrThrow({
+        where: { id: providerId },
+      });
+      this.assertSlugChangeAllowed(provider, target);
+      if (await providerSlugTaken(tx, target))
+        throw new ConflictException('Этот адрес уже занят. Выберите другой');
+      const now = new Date();
+      const updated = await tx.provider.update({
+        where: { id: providerId },
+        data: { slug: target, slugChangedAt: now },
+        select: { slug: true },
+      });
+      return {
+        slug: updated.slug,
+        nextChangeAt: addCalendarMonths(now, 1),
+      };
+    });
   }
 
   private async applySlugChange(

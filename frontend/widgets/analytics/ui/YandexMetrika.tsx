@@ -3,26 +3,12 @@
 import Image from "next/image";
 import { usePathname, useSearchParams } from "next/navigation";
 import { useEffect } from "react";
+import { METRIKA_COUNTER_ID, type MetrikaQueue } from "@/shared/lib/metrika";
 
-const COUNTER_ID = 114100847;
-const SCRIPT_URL = `https://mc.yandex.ru/metrika/tag.js?id=${COUNTER_ID}`;
-
-type MetrikaCommand = (...args: unknown[]) => void;
-type MetrikaQueue = MetrikaCommand & { a?: unknown[][]; l?: number };
-
-declare global {
-  interface Window {
-    ym?: MetrikaQueue;
-    __zemledelMetrika?: {
-      initialized: boolean;
-      lastRoute?: string;
-      lastUrl?: string;
-    };
-  }
-}
+const SCRIPT_URL = `https://mc.yandex.ru/metrika/tag.js?id=${METRIKA_COUNTER_ID}`;
 
 // Query strings can contain password-reset tokens or personal data. Keep only
-// standard campaign tags on public pages; authentication URLs have no query.
+// standard campaign tags on public pages and strictly validated funnel params on /signin, /signup.
 const CAMPAIGN_PARAMS = new Set([
   "utm_source",
   "utm_medium",
@@ -32,18 +18,32 @@ const CAMPAIGN_PARAMS = new Set([
   "yclid",
   "gclid",
 ]);
-const AUTH_PATHS = new Set(["/signin", "/signup", "/forgot-password", "/reset-password"]);
+const NO_QUERY_AUTH_PATHS = new Set(["/forgot-password", "/reset-password"]);
+const FUNNEL_AUTH_PATHS = new Set(["/signin", "/signup"]);
+const AUTH_FUNNEL_ENUM_PARAMS: Record<string, ReadonlySet<string>> = {
+  account: new Set(["customer", "provider"]),
+  intent: new Set(["service-request"]),
+  kind: new Set(["SERVICE", "CATEGORY", "FREEFORM"]),
+};
 
-const INVITATION_PATH = /^\/(?:client|team)-invitations\//;
+const INVITATION_PATH = /^\/(?:client|team|partner)-invitations\//;
 
 function trackingUrl(rawUrl: string): string {
   const url = new URL(rawUrl, window.location.origin);
   if (INVITATION_PATH.test(url.pathname)) url.pathname = url.pathname.split("/").slice(0, 2).join("/");
   const isExternal = url.origin !== window.location.origin;
-  for (const key of [...url.searchParams.keys()]) {
-    if (isExternal || AUTH_PATHS.has(url.pathname.replace(/\/$/, "")) || !CAMPAIGN_PARAMS.has(key.toLowerCase())) {
+  const normalizedPath = url.pathname.replace(/\/$/, "") || "/";
+  for (const key of [...new Set(url.searchParams.keys())]) {
+    if (isExternal || NO_QUERY_AUTH_PATHS.has(normalizedPath)) {
       url.searchParams.delete(key);
+      continue;
     }
+    if (CAMPAIGN_PARAMS.has(key.toLowerCase())) continue;
+    if (FUNNEL_AUTH_PATHS.has(normalizedPath)) {
+      const values = url.searchParams.getAll(key);
+      if (values.length === 1 && AUTH_FUNNEL_ENUM_PARAMS[key]?.has(values[0])) continue;
+    }
+    url.searchParams.delete(key);
   }
   url.hash = "";
   return url.toString();
@@ -82,7 +82,7 @@ export function YandexMetrika() {
         document.head.appendChild(script);
       }
 
-      window.ym(COUNTER_ID, "init", {
+      window.ym(METRIKA_COUNTER_ID, "init", {
         ssr: true,
         webvisor: true,
         clickmap: true,
@@ -97,11 +97,10 @@ export function YandexMetrika() {
       state.initialized = true;
     }
 
-    if (state.lastRoute === route) return;
+    if (state.lastUrl === currentUrl) return;
 
     const referer = state.lastUrl ?? externalReferer;
-    window.ym?.(COUNTER_ID, "hit", currentUrl, { referer });
-    state.lastRoute = route;
+    window.ym?.(METRIKA_COUNTER_ID, "hit", currentUrl, { referer });
     state.lastUrl = currentUrl;
   }, [pathname, search]);
 
@@ -112,7 +111,7 @@ export function YandexMetrika() {
       {/* The fallback is a tracking pixel, not an optimized content image. */}
       {/* eslint-disable-next-line @next/next/no-img-element */}
       <img
-        src={`https://mc.yandex.ru/watch/${COUNTER_ID}`}
+        src={`https://mc.yandex.ru/watch/${METRIKA_COUNTER_ID}`}
         alt=""
         width={1}
         height={1}
@@ -125,14 +124,14 @@ export function YandexMetrika() {
 export function YandexMetrikaInformer() {
   return (
     <a
-      href={`https://metrika.yandex.ru/stat/?id=${COUNTER_ID}&from=informer`}
+      href={`https://metrika.yandex.ru/stat/?id=${METRIKA_COUNTER_ID}&from=informer`}
       target="_blank"
       rel="nofollow noopener noreferrer"
       aria-label="Яндекс Метрика: статистика сайта"
       style={{ display: "inline-flex", flexShrink: 0 }}
     >
       <Image
-        src={`https://informer.yandex.ru/informer/${COUNTER_ID}/3_0_C0D4C0FF_A0B4A0FF_1_pageviews`}
+        src={`https://informer.yandex.ru/informer/${METRIKA_COUNTER_ID}/3_0_C0D4C0FF_A0B4A0FF_1_pageviews`}
         width={88}
         height={31}
         alt="Яндекс.Метрика"

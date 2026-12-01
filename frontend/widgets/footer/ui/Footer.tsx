@@ -18,12 +18,14 @@ import { useEffect, useMemo, useState } from "react";
 import { ResponsiveLabel } from "@/shared/ui/ResponsiveLabel";
 import type { ServiceCategoryRow } from "@/widgets/service-categories/ui/ServiceCategoriesSection";
 import { YandexMetrikaInformer } from "@/widgets/analytics/ui/YandexMetrika";
+import { useTariffsEnabled } from "@/shared/config/tariffs-config";
 
 const BRAND_NAME = "ЗЕМЛЕДЕЛ";
 const DEVELOPED_BY = "OOO «Бурый Медведь»";
 
 export const Footer = () => {
   const year = new Date().getFullYear();
+  const tariffsEnabled = useTariffsEnabled();
   const [categories, setCategories] = useState<ServiceCategoryRow[] | null>(
     null,
   );
@@ -267,21 +269,23 @@ export const Footer = () => {
               >
                 Возможности кабинета исполнителя
               </Link>
-              <Link
-                component={NextLink}
-                href="/pricing"
-                sx={{
-                  fontSize: "1rem",
-                  minHeight: 44,
-                  display: "inline-flex",
-                  alignItems: "center",
-                  color: "inherit",
-                  textDecoration: "none",
-                  "&:hover": { textDecoration: "underline", opacity: 1 },
-                }}
-              >
-                Тарифы
-              </Link>
+              {tariffsEnabled ? (
+                <Link
+                  component={NextLink}
+                  href="/pricing"
+                  sx={{
+                    fontSize: "1rem",
+                    minHeight: 44,
+                    display: "inline-flex",
+                    alignItems: "center",
+                    color: "inherit",
+                    textDecoration: "none",
+                    "&:hover": { textDecoration: "underline", opacity: 1 },
+                  }}
+                >
+                  Тарифы
+                </Link>
+              ) : null}
               <Link
                 component={NextLink}
                 href="/terms"
@@ -327,21 +331,23 @@ export const Footer = () => {
               >
                 Согласие на обработку ПДн
               </Link>
-              <Link
-                component={NextLink}
-                href="/offer"
-                sx={{
-                  fontSize: "1rem",
-                  minHeight: 44,
-                  display: "inline-flex",
-                  alignItems: "center",
-                  color: "inherit",
-                  textDecoration: "none",
-                  "&:hover": { textDecoration: "underline", opacity: 1 },
-                }}
-              >
-                Оферта
-              </Link>
+              {tariffsEnabled ? (
+                <Link
+                  component={NextLink}
+                  href="/offer"
+                  sx={{
+                    fontSize: "1rem",
+                    minHeight: 44,
+                    display: "inline-flex",
+                    alignItems: "center",
+                    color: "inherit",
+                    textDecoration: "none",
+                    "&:hover": { textDecoration: "underline", opacity: 1 },
+                  }}
+                >
+                  Оферта
+                </Link>
+              ) : null}
             </Stack>
           </Box>
 

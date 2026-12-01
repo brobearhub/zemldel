@@ -16,7 +16,7 @@ describe.skipIf(!allowed)('story quotas with PostgreSQL', () => {
     providerId = randomUUID();
   beforeAll(async () => {
     vi.stubEnv('DATABASE_URL', url);
-    vi.stubEnv('PLAN_ENFORCEMENT_ENABLED', '1');
+    vi.stubEnv('TARIFFS_ENABLED', '1');
     prisma = new PrismaService();
     service = new StoriesService(prisma, {} as never);
     await prisma.user.createMany({

@@ -2,6 +2,7 @@
 
 import { Box, Typography } from "@mui/material";
 import Link from "@/shared/ui/Link";
+import { useTariffsEnabled } from "@/shared/config/tariffs-config";
 
 const LINKS = [
   { href: "/terms", label: "Соглашение" },
@@ -13,6 +14,10 @@ const LINKS = [
 /** Why: полный подвал на входе раздувает страницу; здесь только копирайт и юридические ссылки. */
 export function AuthFooter() {
   const year = new Date().getFullYear();
+  const tariffsEnabled = useTariffsEnabled();
+  const visibleLinks = tariffsEnabled
+    ? LINKS
+    : LINKS.filter((link) => link.href !== "/offer");
 
   return (
     <Box
@@ -40,7 +45,7 @@ export function AuthFooter() {
         }}
       >
         <Typography variant="body2">© {year} Земледел</Typography>
-        {LINKS.map((link) => (
+        {visibleLinks.map((link) => (
           <Link
             key={link.href}
             href={link.href}
