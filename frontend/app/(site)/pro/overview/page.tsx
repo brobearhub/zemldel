@@ -13,6 +13,7 @@ import {
 } from "@/shared/api/backend/server";
 import { getServerAuthSession } from "@/core/auth";
 import { signInRedirect } from "@/core/auth/sign-in-redirect";
+import { getTariffsEnabled } from "@/shared/config/tariffs.server";
 import {
   ProOverviewDashboard,
   type ProRequestStats,
@@ -48,7 +49,7 @@ export default async function ProOverviewPage() {
   }
 
   try {
-    const [services, orders, requestStats, todayReminders] = await Promise.all([
+    const [services, orders, requestStats, todayReminders, tariffsEnabled] = await Promise.all([
       fetchBackendJsonAsUser<ServiceDto[]>("/pro/services", session.user.id),
       fetchBackendJsonAsUser<RequestCustomerDto[]>(
         "/pro/requests",
@@ -62,6 +63,7 @@ export default async function ProOverviewPage() {
         "/pro/reminders/today",
         session.user.id,
       ),
+      getTariffsEnabled(),
     ]);
 
     return (
@@ -69,7 +71,9 @@ export default async function ProOverviewPage() {
         <Typography component="h1" variant="h1" sx={{ fontWeight: 700 }}>
           Обзор
         </Typography>
-        <a href="/pro/settings/promotion">Подробная статистика по тарифу →</a>
+        <a href="/pro/settings/promotion">
+          {tariffsEnabled ? "Подробная статистика по тарифу →" : "Подробная статистика →"}
+        </a>
         <ProOverviewDashboard
           provider={activeMembership}
           services={services}

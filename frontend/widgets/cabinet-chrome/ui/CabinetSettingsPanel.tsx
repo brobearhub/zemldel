@@ -33,11 +33,9 @@ import AddRounded from "@mui/icons-material/AddRounded";
 import PersonAddOutlined from "@mui/icons-material/PersonAddOutlined";
 import { useAppSelector } from "@/core/store/hooks";
 import { getActiveMembership } from "@/core/auth/authorization";
-import {
-  useColorMode,
-  type ColorPreference,
-} from "@/core/theme/ColorModeContext";
+import { useColorMode, type ColorPreference } from "@/core/theme/ColorModeContext";
 import { DarkPaletteSelect } from "@/core/theme/DarkPaletteSelect";
+import { useTariffsEnabled } from "@/shared/config/tariffs-config";
 
 type Props = {
   titleId: string;
@@ -64,6 +62,7 @@ export function CabinetSettingsPanel({
   const isEmployee = useAppSelector(
     (state) => getActiveMembership(state.auth.user)?.role === "EMPLOYEE",
   );
+  const tariffsEnabled = useTariffsEnabled();
   const managesProvider = provider && !isEmployee;
   const row = (href: string, label: string, icon: ReactNode) => (
     <ListItemButton
@@ -249,7 +248,7 @@ export function CabinetSettingsPanel({
                 <PersonAddOutlined />,
               )}
               {row("/pro/settings/messengers", "Мессенджеры", <ChatOutlined />)}
-              {row("/pro/settings/tariff", "Тариф", <LocalOfferOutlined />)}
+              {tariffsEnabled ? row("/pro/settings/tariff", "Тариф", <LocalOfferOutlined />) : null}
               {row(
                 "/pro/settings/promotion",
                 "Продвижение",

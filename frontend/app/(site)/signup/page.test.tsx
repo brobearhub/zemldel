@@ -2,6 +2,7 @@ import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { ThemeProvider } from "@mui/material";
 import { createLegacyAuthTheme } from "@/core/theme/legacyAuthTheme";
 import { clearRegistrationProgress, saveRegistrationProgress } from "@/features/registration/registration-progress";
+import { METRIKA_COUNTER_ID } from "@/shared/lib/metrika";
 import SignUpPage from "./page";
 
 const state = vi.hoisted(() => ({
@@ -41,9 +42,14 @@ beforeEach(() => {
   clearRegistrationProgress();
   vi.stubGlobal("fetch", state.fetch);
 });
-afterEach(() => vi.unstubAllGlobals());
+afterEach(() => {
+  delete window.ym;
+  vi.unstubAllGlobals();
+});
 
 it("при обычной регистрации предлагает выбрать роль после подтверждения email", async () => {
+  const ym = vi.fn();
+  window.ym = ym;
   state.fetch
     .mockResolvedValueOnce(Response.json({ status: "verification_required", resendAt: new Date(Date.now() + 60000).toISOString() }))
     .mockResolvedValueOnce(Response.json({ status: "registration_required", email, accountKind: null }));
@@ -60,6 +66,7 @@ it("при обычной регистрации предлагает выбра
   expect(await screen.findByRole("button", { name: "Клиент" })).toBeEnabled();
   fireEvent.click(screen.getByRole("button", { name: "Исполнитель" }));
   expect(state.replace).toHaveBeenCalledWith("/signup?account=provider");
+  expect(ym).toHaveBeenCalledWith(METRIKA_COUNTER_ID, "reachGoal", "signup_role_selected", { account: "provider" });
 });
 
 it("после обновления страницы восстанавливает подтверждённый адрес, а при истёкшем подтверждении возвращает к получению кода", async () => {
@@ -70,6 +77,7 @@ it("после обновления страницы восстанавлива�
     : Response.json({ version: "v1" }));
   renderPage();
   const emailField = await screen.findByLabelText("Email");
+  expect(screen.getByText("Почта подтверждена — придумайте пароль для входа")).toBeVisible();
   expect(emailField).toHaveValue(email);
   expect(emailField).toHaveAttribute("readonly");
   fireEvent.change(screen.getByLabelText("Пароль", { selector: "input" }), { target: { value: "secret1" } });
@@ -103,6 +111,8 @@ it("по приглашению использует адрес из карто�
 });
 
 it.each([true, false])("завершает регистрацию клиента и учитывает результат подключения по приглашению (%s)", async (connected) => {
+  const ym = vi.fn();
+  window.ym = ym;
   const path = "/client-invitations/" + "x".repeat(43);
   state.params.set("returnTo", path);
   saveRegistrationProgress({ stage: "verified", email, accountKind: "CUSTOMER" });
@@ -117,8 +127,8 @@ it.each([true, false])("завершает регистрацию клиента
     return Response.json({ version: "v1" });
   });
   renderPage();
-  expect(await screen.findByRole("heading", { name: "Вы зарегистрированы!" })).toBeVisible();
-  expect(screen.getByText("Введите данные пользователя")).toBeVisible();
+  expect(await screen.findByRole("heading", { name: "Завершите регистрацию" })).toBeVisible();
+  expect(screen.getByText("Почта подтверждена — укажите имя, город и пароль")).toBeVisible();
   fireEvent.change(screen.getByLabelText("Имя"), { target: { value: "Анна" } });
   fireEvent.change(screen.getByLabelText("Пароль", { selector: "input" }), { target: { value: "secret1" } });
   fireEvent.change(screen.getByLabelText("Подтвердите пароль", { selector: "input" }), { target: { value: "secret1" } });
@@ -128,6 +138,10 @@ it.each([true, false])("завершает регистрацию клиента
   screen.getAllByRole("checkbox").forEach((checkbox) => fireEvent.click(checkbox));
   fireEvent.click(submit);
   await waitFor(() => expect(state.replace).toHaveBeenCalledWith(connected ? "/profile?section=requests" : path));
+  expect(ym).toHaveBeenCalledWith(METRIKA_COUNTER_ID, "reachGoal", "signup_completed", {
+    account: "customer",
+    intent: "invitation",
+  });
   expect(state.replace).toHaveBeenCalledTimes(1);
   expect(state.fetch).toHaveBeenCalledWith(`/api${path}/accept`, expect.objectContaining({ method: "POST", body: "{}" }));
 });

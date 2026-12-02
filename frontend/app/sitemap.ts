@@ -1,9 +1,10 @@
 import type { MetadataRoute } from "next";
 import type { ServiceDto } from "@/entities/service";
 import { fetchBackendJson } from "@/shared/api/backend/server";
+import { getTariffsEnabled } from "@/shared/config/tariffs.server";
 import { siteOrigin } from "@/shared/lib/site-origin";
 
-const PUBLIC_PAGES = ["/", "/about", "/for-providers", "/lands", "/terms", "/privacy", "/consent", "/offer"] as const;
+const BASE_PUBLIC_PAGES = ["/", "/about", "/for-providers", "/lands", "/terms", "/privacy", "/consent"] as const;
 
 // Read the current published catalog on every request; never cache a partial build-time snapshot.
 export const dynamic = "force-dynamic";
@@ -17,11 +18,16 @@ type SitemapCategory = {
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   const origin = siteOrigin();
   // A failed dependency must return an error, not a successful but incomplete sitemap.
-  const [services, categories, lands] = await Promise.all([
+  const [services, categories, lands, tariffsEnabled] = await Promise.all([
     fetchBackendJson<ServiceDto[]>("/services"),
     fetchBackendJson<SitemapCategory[]>("/service-categories"),
     fetchBackendJson<Array<{ id: string; updatedAt: string }>>("/lands/sitemap"),
+    getTariffsEnabled(),
   ]);
+
+  const publicPages = tariffsEnabled
+    ? ([...BASE_PUBLIC_PAGES, "/offer"] as const)
+    : BASE_PUBLIC_PAGES;
 
   const providers = new Map<string, string>();
   for (const service of services) {
@@ -30,7 +36,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   }
 
   return [
-    ...PUBLIC_PAGES.map((path) => ({ url: path === "/" ? origin : `${origin}${path}` })),
+    ...publicPages.map((path) => ({ url: path === "/" ? origin : `${origin}${path}` })),
     ...categories
       .filter((category) => category.slug.trim() !== "")
       .map((category) => ({ url: `${origin}/service-categories/${encodeURIComponent(category.slug.trim())}` })),

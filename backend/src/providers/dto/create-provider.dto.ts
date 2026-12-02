@@ -108,11 +108,15 @@ export class CreateProviderDto {
   cityId!: string;
 
   /** Версия оферты платных услуг, с которой исполнитель ознакомился (не акцепт-оплата). */
-  @ApiProperty({ example: '2026-08-04', pattern: '^\\d{4}-\\d{2}-\\d{2}$' })
+  @ApiPropertyOptional({
+    example: '2026-08-04',
+    pattern: '^\\d{4}-\\d{2}-\\d{2}$',
+  })
+  @IsOptional()
   @Transform(trimString)
   @IsString()
   @Matches(/^\d{4}-\d{2}-\d{2}$/)
-  offerVersion!: string;
+  offerVersion?: string;
 
   @ApiProperty({ type: ProviderLegalDto })
   @ValidateNested()

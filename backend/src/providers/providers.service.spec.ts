@@ -1,5 +1,5 @@
-import { ConflictException } from '@nestjs/common';
-import { describe, expect, it, vi } from 'vitest';
+import { BadRequestException, ConflictException } from '@nestjs/common';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ProvidersService } from './providers.service';
 
 const CITY_ID = '11111111-1111-4111-8111-111111111111';
@@ -110,6 +110,31 @@ describe('ProvidersService.getPublicProviderProfile', () => {
 });
 
 describe('ProvidersService.createProvider', () => {
+  beforeEach(() => vi.stubEnv('TARIFFS_ENABLED', '1'));
+  afterEach(() => vi.unstubAllEnvs());
+
+  it('создаёт профиль без offerVersion при выключенных тарифах и требует оферту при TARIFFS_ENABLED=1', async () => {
+    vi.stubEnv('TARIFFS_ENABLED', '0');
+    const { service, tx } = makeService();
+    await service.createProvider(USER_ID, {
+      jobTitle: 'Кадастровый инженер',
+      type: 'INDIVIDUAL',
+      cityId: CITY_ID,
+      legal: { lastName: 'Петров', firstName: 'Иван' },
+    });
+    expect(tx.legalAcceptance.create).not.toHaveBeenCalled();
+
+    vi.stubEnv('TARIFFS_ENABLED', '1');
+    await expect(
+      service.createProvider(USER_ID, {
+        jobTitle: 'Кадастровый инженер',
+        type: 'INDIVIDUAL',
+        cityId: CITY_ID,
+        legal: { lastName: 'Петров', firstName: 'Иван' },
+      }),
+    ).rejects.toBeInstanceOf(BadRequestException);
+  });
+
   it('создаёт физлицо и пишет ФИО в профиль и пользователя', async () => {
     const { service, tx } = makeService();
     await service.createProvider(USER_ID, {

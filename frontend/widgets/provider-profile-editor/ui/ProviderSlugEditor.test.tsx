@@ -1,13 +1,14 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { TariffsConfigProvider } from "@/shared/config/tariffs-config";
 import { ProviderSlugEditor } from "./ProviderSlugEditor";
 
 const { router } = vi.hoisted(() => ({ router: { refresh: vi.fn() } }));
 vi.mock("next/navigation", () => ({ useRouter: () => router }));
 const changed = vi.fn();
 const initial = { slug: "old-address", nextChangeAt: null, amount: 100000, enabled: true, order: null };
-function setup(options: { available?: boolean; quoteError?: string; nextChangeAt?: string } = {}) {
+function setup(options: { available?: boolean; quoteError?: string; nextChangeAt?: string; tariffsEnabled?: boolean } = {}) {
   const request = vi.fn(async (url: string, init?: RequestInit) => {
     if (url.includes("slug-check?")) return Response.json({ available: options.available ?? true });
     if (url.endsWith("slug-quote")) {
@@ -15,10 +16,15 @@ function setup(options: { available?: boolean; quoteError?: string; nextChangeAt
       return Response.json({ slug: JSON.parse(String(init?.body)).slug, available: true, amount: 100000, offerVersion: "2026-11-10", enabled: true });
     }
     if (url.endsWith("slug-checkout")) return Response.json({ id: "order", status: "NEW", paymentUrl: null });
+    if (url.endsWith("slug-apply")) return Response.json({ slug: JSON.parse(String(init?.body)).slug, nextChangeAt: "2027-01-01T00:00:00Z" });
     return Response.json({ ...initial, nextChangeAt: options.nextChangeAt ?? null });
   });
   vi.stubGlobal("fetch", request);
-  render(<ProviderSlugEditor providerId="provider" slug="old-address" baseUrl="https://example.test/providers/" canEdit onChanged={changed} />);
+  render(
+    <TariffsConfigProvider enabled={options.tariffsEnabled ?? true}>
+      <ProviderSlugEditor providerId="provider" slug="old-address" baseUrl="https://example.test/providers/" canEdit onChanged={changed} />
+    </TariffsConfigProvider>,
+  );
   return request;
 }
 beforeEach(() => { router.refresh.mockClear(); changed.mockClear(); });
@@ -86,5 +92,27 @@ describe("paid profile address", () => {
     await user.clear(input);
     await user.type(input, "Тест Hello-123_!");
     expect(input).toHaveValue("hello123");
+  });
+});
+
+describe("free profile address when tariffs are disabled", () => {
+  it("hides tariff/price hints, confirms free change via slug-apply, and calls onChanged", async () => {
+    const request = setup({ tariffsEnabled: false });
+    expect(screen.getByText("Менять адрес можно один раз в месяц.")).toBeVisible();
+    expect(screen.queryByText(/1\s000 ₽/)).not.toBeInTheDocument();
+
+    const { user } = await editAddress();
+    await screen.findByText("Адрес доступен");
+    await user.click(screen.getByRole("button", { name: "Сохранить" }));
+
+    const dialog = await screen.findByRole("dialog");
+    expect(within(dialog).queryByRole("link", { name: "условия оферты" })).not.toBeInTheDocument();
+    expect(request.mock.calls.some(([url]) => url.endsWith("slug-quote"))).toBe(false);
+
+    await user.click(within(dialog).getByRole("button", { name: "Изменить адрес" }));
+    await waitFor(() => expect(request.mock.calls.some(([url]) => url.endsWith("slug-apply"))).toBe(true));
+    const [, init] = request.mock.calls.find(([url]) => url.endsWith("slug-apply"))!;
+    expect(JSON.parse(String(init?.body))).toEqual({ slug: "newaddress123" });
+    expect(changed).toHaveBeenCalledWith("newaddress123");
   });
 });

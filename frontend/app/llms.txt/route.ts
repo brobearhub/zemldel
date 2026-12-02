@@ -1,4 +1,5 @@
 import { fetchBackendJson } from "@/shared/api/backend/server";
+import { getTariffsEnabled } from "@/shared/config/tariffs.server";
 import { buildLlmsTxt, isLlmsTxtPublic, type LlmsCategory } from "@/shared/lib/llms-txt";
 import { siteOrigin } from "@/shared/lib/site-origin";
 
@@ -11,13 +12,13 @@ export async function GET() {
   }
 
   let categories: LlmsCategory[] = [];
-  try {
-    categories = await fetchBackendJson<LlmsCategory[]>("/service-categories");
-  } catch {
-    categories = [];
-  }
+  const [categoriesResult, tariffsEnabled] = await Promise.all([
+    fetchBackendJson<LlmsCategory[]>("/service-categories").catch(() => [] as LlmsCategory[]),
+    getTariffsEnabled(),
+  ]);
+  categories = categoriesResult;
 
-  return new Response(buildLlmsTxt(origin, categories), {
+  return new Response(buildLlmsTxt(origin, categories, { tariffsEnabled }), {
     headers: {
       "Content-Type": "text/plain; charset=utf-8",
       "Cache-Control": "public, max-age=3600",

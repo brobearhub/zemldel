@@ -91,7 +91,7 @@ it("does not send authentication tokens or arbitrary query data to the counter",
   expect(JSON.stringify(window.ym?.a)).not.toContain("private");
 });
 
-it.each(["team", "client"])("не отправляет токен приглашения %s в аналитику", (kind) => {
+it.each(["team", "client", "partner"])("не отправляет токен приглашения %s в аналитику", (kind) => {
   route.pathname = `/${kind}-invitations/${"a".repeat(43)}`;
   window.history.replaceState({}, "", route.pathname);
   const { rerender } = render(<YandexMetrika />);
@@ -100,4 +100,61 @@ it.each(["team", "client"])("не отправляет токен приглаш
   window.history.replaceState({}, "", "/about");
   rerender(<YandexMetrika />);
   expect(JSON.stringify(window.ym?.a)).not.toContain("a".repeat(43));
+});
+
+it("preserves campaign and validated funnel params on /signup while stripping sensitive or invalid query params", () => {
+  const query = [
+    "utm_source=yandex",
+    "yclid=123456",
+    "account=customer",
+    "intent=service-request",
+    "kind=SERVICE",
+    "returnTo=%2Fclient-invitations%2Fsecret-token",
+    "serviceId=svc-uuid-123",
+    "email=user%40example.test",
+  ].join("&");
+  window.history.replaceState({}, "", `/signup?${query}`);
+  route.pathname = "/signup";
+  route.search = query;
+  const { rerender } = render(<YandexMetrika />);
+  const origin = window.location.origin;
+
+  const expectedFirstUrl = `${origin}/signup?utm_source=yandex&yclid=123456&account=customer&intent=service-request&kind=SERVICE`;
+  expect(window.ym?.a?.[0]).toEqual([114100847, "init", expect.objectContaining({ url: expectedFirstUrl })]);
+  expect(window.ym?.a?.[1]).toEqual([114100847, "hit", expectedFirstUrl, { referer: "" }]);
+  expect(JSON.stringify(window.ym?.a)).not.toContain("secret-token");
+  expect(JSON.stringify(window.ym?.a)).not.toContain("svc-uuid-123");
+  expect(JSON.stringify(window.ym?.a)).not.toContain("user%40example.test");
+
+  window.history.pushState({}, "", "/signup?account=admin&returnTo=%2Fprofile");
+  route.search = "account=admin&returnTo=%2Fprofile";
+  rerender(<YandexMetrika />);
+  expect(window.ym?.a?.[2]).toEqual([
+    114100847, "hit", `${origin}/signup`, { referer: expectedFirstUrl },
+  ]);
+});
+
+it("deduplicates /signup hits when only stripped params change and sends a hit when funnel step changes", () => {
+  window.history.replaceState({}, "", "/signup?returnTo=%2Fprofile");
+  route.pathname = "/signup";
+  route.search = "returnTo=%2Fprofile";
+  const { rerender } = render(<YandexMetrika />);
+  const origin = window.location.origin;
+
+  window.history.pushState({}, "", "/signup");
+  route.search = "";
+  rerender(<YandexMetrika />);
+
+  expect(window.ym?.a?.filter((entry) => entry[1] === "hit")).toEqual([
+    [114100847, "hit", `${origin}/signup`, { referer: "" }],
+  ]);
+
+  window.history.pushState({}, "", "/signup?account=provider");
+  route.search = "account=provider";
+  rerender(<YandexMetrika />);
+
+  expect(window.ym?.a?.filter((entry) => entry[1] === "hit")).toEqual([
+    [114100847, "hit", `${origin}/signup`, { referer: "" }],
+    [114100847, "hit", `${origin}/signup?account=provider`, { referer: `${origin}/signup` }],
+  ]);
 });

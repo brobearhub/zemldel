@@ -42,7 +42,7 @@ describe.skipIf(!process.env.DATABASE_URL)(
         file: file(n),
       });
     beforeAll(async () => {
-      vi.stubEnv('PLAN_ENFORCEMENT_ENABLED', '1');
+      vi.stubEnv('TARIFFS_ENABLED', '1');
       db = new PrismaService();
       await db.user.create({
         data: { id: owner, email: `gallery-${owner}@example.com` },
@@ -340,7 +340,7 @@ describe.skipIf(!process.env.DATABASE_URL)(
       }
     });
     it('publishes all Standard content while enforcement is paused', async () => {
-      vi.stubEnv('PLAN_ENFORCEMENT_ENABLED', '0');
+      vi.stubEnv('TARIFFS_ENABLED', '0');
       try {
         await db.billingAccount.update({
           where: { providerId },
@@ -371,7 +371,7 @@ describe.skipIf(!process.env.DATABASE_URL)(
             .allRussia,
         ).toBe(true);
       } finally {
-        vi.stubEnv('PLAN_ENFORCEMENT_ENABLED', '1');
+        vi.stubEnv('TARIFFS_ENABLED', '1');
       }
     });
   },

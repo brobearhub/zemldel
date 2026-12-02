@@ -3,14 +3,16 @@ import { useEffect, useState } from "react";
 import { Alert, Link } from "@mui/material";
 import { useAppSelector } from "@/core/store/hooks";
 import { getActiveMembership } from "@/core/auth/authorization";
+import { useTariffsEnabled } from "@/shared/config/tariffs-config";
 import type { BillingOverview } from "./model";
 
 export function PlanStatusBanner() {
   const user = useAppSelector((state) => state.auth.user);
   const providerId = getActiveMembership(user)?.providerId;
+  const tariffsEnabled = useTariffsEnabled();
   const [billing, setBilling] = useState<BillingOverview | null>(null);
   useEffect(() => {
-    if (!providerId) return;
+    if (!tariffsEnabled || !providerId) return;
     let canceled = false;
     const refresh = () => {
       if (document.hidden) return;
@@ -29,8 +31,9 @@ export function PlanStatusBanner() {
       clearInterval(timer);
       window.removeEventListener("focus", refresh);
     };
-  }, [providerId]);
+  }, [tariffsEnabled, providerId]);
   if (
+    !tariffsEnabled ||
     !billing?.enforcementEnabled ||
     !billing.graceUntil ||
     new Date(billing.graceUntil) <= new Date()

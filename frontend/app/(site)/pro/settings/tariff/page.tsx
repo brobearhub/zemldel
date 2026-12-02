@@ -1,11 +1,14 @@
 import type { Metadata } from "next";
 import { IBM_Plex_Mono } from "next/font/google";
+import { notFound } from "next/navigation";
 import { getServerAuthSession } from "@/core/auth";
 import { getActiveMembership } from "@/core/auth/authorization";
 import { signInRedirect } from "@/core/auth/sign-in-redirect";
+import { getTariffsEnabled } from "@/shared/config/tariffs.server";
 import { BillingDashboard } from "@/widgets/billing/BillingDashboard";
 
 export const metadata: Metadata = { title: "Тариф и оплата — Земледел" };
+export const dynamic = "force-dynamic";
 const billingMono = IBM_Plex_Mono({
   weight: ["400", "600", "700"],
   subsets: ["latin", "cyrillic"],
@@ -17,6 +20,7 @@ export default async function BillingPage({
 }: {
   searchParams: Promise<{ order?: string; product?: string }>;
 }) {
+  if (!(await getTariffsEnabled())) notFound();
   const query = await searchParams;
   const session = await getServerAuthSession();
   const returnQuery = new URLSearchParams();

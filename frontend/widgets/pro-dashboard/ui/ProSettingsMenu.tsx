@@ -26,6 +26,7 @@ import ExpandLessIcon from "@mui/icons-material/ExpandLess";
 import ExpandMoreIcon from "@mui/icons-material/ExpandMore";
 import { useColorMode } from "@/core/theme/ColorModeContext";
 import { DarkPaletteSelect } from "@/core/theme/DarkPaletteSelect";
+import { useTariffsEnabled } from "@/shared/config/tariffs-config";
 
 const rowSx = {
   minHeight: 48,
@@ -46,6 +47,7 @@ const rowSx = {
 export function ProSettingsMenu({ onNavigate }: { onNavigate?: () => void }) {
   const pathname = usePathname();
   const isEmployee = useAppSelector((state) => getActiveMembership(state.auth.user)?.role === "EMPLOYEE");
+  const tariffsEnabled = useTariffsEnabled();
   const id = useId();
   const { mode, toggleMode } = useColorMode();
   const [templatesOpen, setTemplatesOpen] = useState(false);
@@ -99,7 +101,7 @@ export function ProSettingsMenu({ onNavigate }: { onNavigate?: () => void }) {
       </Collapse>
       </> : null}
       {link("/pro/settings/messengers", "Мессенджеры", <ChatOutlinedIcon />)}
-      {!isEmployee ? link("/pro/settings/tariff", "Тариф", <LocalOfferOutlinedIcon />) : null}
+      {!isEmployee && tariffsEnabled ? link("/pro/settings/tariff", "Тариф", <LocalOfferOutlinedIcon />) : null}
       <ListItemButton
         role="switch"
         aria-label="Тема"

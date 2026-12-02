@@ -5,6 +5,8 @@ import { Box } from "@mui/material";
 import { getServerAuthSession } from "@/core/auth";
 import { getActiveMembership, resolveAccountKind } from "@/core/auth/authorization";
 import { providerWithoutProfileRedirect } from "@/core/auth/provider-onboarding-gate";
+import { TariffsConfigProvider } from "@/shared/config/tariffs-config";
+import { getTariffsEnabled } from "@/shared/config/tariffs.server";
 import { SiteChrome } from "./SiteChrome";
 
 interface Props {
@@ -12,7 +14,10 @@ interface Props {
 }
 
 export default async function SiteLayout({ children }: Props) {
-  const session = await getServerAuthSession();
+  const [session, tariffsEnabled] = await Promise.all([
+    getServerAuthSession(),
+    getTariffsEnabled(),
+  ]);
   const user = session?.user;
   const pathname = (await headers()).get("x-pathname") ?? "";
   const onboardingPath = providerWithoutProfileRedirect({
@@ -25,7 +30,9 @@ export default async function SiteLayout({ children }: Props) {
 
   return (
     <Box sx={{ minHeight: "100dvh", bgcolor: "background.default" }}>
-      <SiteChrome>{children}</SiteChrome>
+      <TariffsConfigProvider enabled={tariffsEnabled}>
+        <SiteChrome>{children}</SiteChrome>
+      </TariffsConfigProvider>
     </Box>
   );
 }

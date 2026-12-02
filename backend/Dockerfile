@@ -39,6 +39,7 @@ COPY prisma.config.ts ./
 # Юридические тексты читаются с диска (cwd/legal/...), в dist их нет.
 COPY legal ./legal
 RUN test -f legal/terms/latest/terms.md \
+  && test -f legal/terms/notariffs/terms.md \
   && test -f legal/privacy/latest/privacy.md \
   && test -f legal/consent/latest/consent.md \
   && test -f legal/offer/latest/offer.md

@@ -6,6 +6,7 @@ import {
 } from '@nestjs/common';
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
+import { tariffsEnabled } from '../billing/plan-policy';
 import { parseLegalMarkdown } from './parse-legal-markdown';
 
 export const LEGAL_DOC_IDS = ['terms', 'privacy', 'consent', 'offer'] as const;
@@ -33,7 +34,10 @@ export class LegalDocsService {
   }
 
   async getCurrent(docId: LegalDocId): Promise<LegalDocCurrent> {
-    const relative = join('legal', docId, 'latest', `${docId}.md`);
+    const relative =
+      docId === 'terms' && !tariffsEnabled()
+        ? join('legal', 'terms', 'notariffs', 'terms.md')
+        : join('legal', docId, 'latest', `${docId}.md`);
     const candidates = [
       join(process.cwd(), relative),
       // При публикации только dist скрипт кладёт markdown в dist/legal.

@@ -25,6 +25,7 @@ import { InternalAuthService } from '../auth/internal-auth.service';
 import { BillingService } from './billing.service';
 import { BILLING_PRODUCTS, PLAN_PRODUCTS } from './billing-catalog';
 import type { BillingProduct } from './billing-catalog';
+import { tariffsEnabled } from './plan-policy';
 
 class CheckoutDto {
   @IsOptional() @IsInt() @Min(1) expectedRenewalAmount?: number;
@@ -69,6 +70,12 @@ export class BillingController {
     private readonly billing: BillingService,
     private readonly auth: InternalAuthService,
   ) {}
+
+  @Get('status')
+  @Header('Cache-Control', 'no-store')
+  status() {
+    return { tariffsEnabled: tariffsEnabled() };
+  }
 
   @Get('catalog')
   @Header('Cache-Control', 'no-store')
@@ -178,6 +185,19 @@ export class BillingController {
       this.auth.getUserIdFromRequest(request),
       providerId,
       body,
+    );
+  }
+
+  @Post('providers/:providerId/slug-apply')
+  slugApply(
+    @Req() request: Request,
+    @Param('providerId', ParseUUIDPipe) providerId: string,
+    @Body() body: SlugQuoteDto,
+  ) {
+    return this.billing.applyFreeSlugChange(
+      this.auth.getUserIdFromRequest(request),
+      providerId,
+      body.slug,
     );
   }
 

@@ -1,5 +1,7 @@
 import type { Metadata } from "next";
+import { notFound } from "next/navigation";
 import { fetchBackendJson } from "@/shared/api/backend/server";
+import { getTariffsEnabled } from "@/shared/config/tariffs.server";
 import { money, type BillingCatalog } from "@/widgets/billing/model";
 import { PlanComparison } from "@/widgets/billing/PlanComparison";
 import s from "@/widgets/billing/billing.module.css";
@@ -12,6 +14,7 @@ export const metadata: Metadata = {
 export const dynamic = "force-dynamic";
 
 export default async function PricingPage() {
+  if (!(await getTariffsEnabled())) notFound();
   const catalog = await fetchBackendJson<BillingCatalog>("/billing/catalog", {
     cache: "no-store",
   });

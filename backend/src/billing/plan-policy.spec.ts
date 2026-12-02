@@ -4,6 +4,7 @@ import {
   entitlementPlan,
   localDay,
   nextMidnight,
+  tariffsEnabled,
   upgradeAmount,
   purchaseMode,
   PLAN_LIMITS,
@@ -13,8 +14,17 @@ import { publicServiceForPlan } from './service-plan';
 import type { ServiceDbRow } from '../services/dto/service.dto';
 
 describe('plan policy', () => {
-  beforeEach(() => vi.stubEnv('PLAN_ENFORCEMENT_ENABLED', '1'));
+  beforeEach(() => vi.stubEnv('TARIFFS_ENABLED', '1'));
   afterEach(() => vi.unstubAllEnvs());
+
+  it('disables tariffs by default and enables them with TARIFFS_ENABLED=1 or true', () => {
+    expect(tariffsEnabled({})).toBe(false);
+    expect(tariffsEnabled({ PLAN_ENFORCEMENT_ENABLED: '1' })).toBe(false);
+    expect(tariffsEnabled({ TARIFFS_ENABLED: '0' })).toBe(false);
+    expect(tariffsEnabled({ TARIFFS_ENABLED: '1' })).toBe(true);
+    expect(tariffsEnabled({ TARIFFS_ENABLED: 'true' })).toBe(true);
+    expect(tariffsEnabled({ TARIFFS_ENABLED: ' TRUE ' })).toBe(true);
+  });
 
   it('pauses entitlements for Standard and restores them with one switch', () => {
     const standard = {
@@ -32,7 +42,7 @@ describe('plan policy', () => {
       regions: [],
       provider: { city: null },
     } as unknown as ServiceDbRow & { allRussia: boolean };
-    vi.stubEnv('PLAN_ENFORCEMENT_ENABLED', '0');
+    vi.stubEnv('TARIFFS_ENABLED', '0');
     expect(effectivePlan(standard)).toBe('STANDARD');
     expect(entitlementPlan(standard)).toBe('BUSINESS');
     expect(publicServiceForPlan(row, standard)).toMatchObject({
@@ -41,7 +51,7 @@ describe('plan policy', () => {
       stockBadge: 'Скидка',
       paletteColor: 'error',
     });
-    vi.stubEnv('PLAN_ENFORCEMENT_ENABLED', '1');
+    vi.stubEnv('TARIFFS_ENABLED', '1');
     expect(entitlementPlan(standard)).toBe('STANDARD');
     expect(publicServiceForPlan(row, standard)).toMatchObject({
       allRussia: true,

@@ -10,6 +10,7 @@ import {
   ColorModeProvider,
   COLOR_MODE_STORAGE_KEY,
 } from "@/core/theme/ColorModeContext";
+import { TariffsConfigProvider } from "@/shared/config/tariffs-config";
 import { ProSidebar } from "./ProSidebar";
 
 const chatState = vi.hoisted(() => ({
@@ -33,11 +34,13 @@ beforeEach(() => {
   chatState.pathname = "/pro/requests/feed";
   chatState.role = "OWNER";
 });
-const setup = (collapsed = false) =>
+const setup = (collapsed = false, tariffsEnabled = false) =>
   render(
-    <ColorModeProvider>
-      <ProSidebar providerName="Компания" collapsed={collapsed} />
-    </ColorModeProvider>,
+    <TariffsConfigProvider enabled={tariffsEnabled}>
+      <ColorModeProvider>
+        <ProSidebar providerName="Компания" collapsed={collapsed} />
+      </ColorModeProvider>
+    </TariffsConfigProvider>,
   );
 
 describe("Меню исполнителя", () => {
@@ -69,7 +72,7 @@ describe("Меню исполнителя", () => {
   });
 
   it("показывает основные разделы и вложенные настройки, сохраняет выбранную тему", () => {
-    setup();
+    setup(false, true);
     const menu = screen.getByRole("navigation", { name: "Меню исполнителя" });
     expect(
       within(menu)
@@ -138,6 +141,14 @@ describe("Меню исполнителя", () => {
       "false",
     );
   });
+});
+
+it("скрывает пункт «Тариф» для владельца, когда тарифы выключены по умолчанию", () => {
+  setup();
+  fireEvent.click(screen.getByRole("button", { name: "Настройки" }));
+  const settings = screen.getByRole("region", { name: "Настройки" });
+  expect(within(settings).getByRole("link", { name: "Продвижение" })).toBeInTheDocument();
+  expect(within(settings).queryByRole("link", { name: "Тариф" })).not.toBeInTheDocument();
 });
 
 it("показывает сотруднику только назначенные заявки и личные настройки", () => {

@@ -36,7 +36,7 @@ import {
   type InboxScope,
 } from './story-inbox';
 
-import { entitlementPlan } from '../billing/plan-policy';
+import { entitlementPlan, tariffsEnabled } from '../billing/plan-policy';
 import {
   STORY_PLAN_LIMITS,
   storyDayWindow,
@@ -310,7 +310,11 @@ export class StoriesService {
     const account = providerId
       ? await tx.billingAccount.findUnique({ where: { providerId } })
       : null;
-    const plan = providerId ? entitlementPlan(account, now) : 'STANDARD';
+    const plan = !tariffsEnabled()
+      ? 'BUSINESS'
+      : providerId
+        ? entitlementPlan(account, now)
+        : 'STANDARD';
     const timezone = resolveInsightsTimeZone(account?.timezone);
     const window = storyDayWindow(now, timezone);
     // Withdrawn stories count too: removing a publication never refunds its quota.

@@ -7,7 +7,7 @@ describe('temporary tariff pause', () => {
   afterEach(() => vi.unstubAllEnvs());
 
   it('gives an unpaid Standard profile every tool without consuming replies', async () => {
-    vi.stubEnv('PLAN_ENFORCEMENT_ENABLED', '0');
+    vi.stubEnv('TARIFFS_ENABLED', '0');
     const db = {
       billingAccount: { findUnique: vi.fn().mockResolvedValue(null) },
     } as unknown as PrismaService;
@@ -33,7 +33,7 @@ describe('temporary tariff pause', () => {
   });
 
   it('keeps geography, templates and team available with enforcement enabled', async () => {
-    vi.stubEnv('PLAN_ENFORCEMENT_ENABLED', '1');
+    vi.stubEnv('TARIFFS_ENABLED', '1');
     const db = {
       billingAccount: { findUnique: vi.fn().mockResolvedValue(null) },
     } as unknown as PrismaService;
@@ -59,7 +59,7 @@ describe('temporary tariff pause', () => {
   });
 
   it('does not start automatic charges during the pause', async () => {
-    vi.stubEnv('PLAN_ENFORCEMENT_ENABLED', '0');
+    vi.stubEnv('TARIFFS_ENABLED', '0');
     vi.stubEnv('TBANK_TEST_ENABLED', '1');
     vi.stubEnv('TBANK_RENEWALS_ENABLED', '1');
     const findMany = vi.fn();

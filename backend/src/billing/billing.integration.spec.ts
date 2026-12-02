@@ -44,7 +44,7 @@ describe.skipIf(!allowed)('billing with PostgreSQL transactions', () => {
 
   beforeAll(() => {
     vi.stubEnv('DATABASE_URL', url);
-    vi.stubEnv('PLAN_ENFORCEMENT_ENABLED', '1');
+    vi.stubEnv('TARIFFS_ENABLED', '1');
     vi.stubEnv('TBANK_ENABLED', '1');
     vi.stubEnv('TBANK_MODE', 'test');
     vi.stubEnv('TBANK_TEST_ENABLED', '1');
@@ -1450,7 +1450,7 @@ describe.skipIf(!allowed)('billing with PostgreSQL transactions', () => {
   });
 
   it('keeps Standard on the account while allowing tools during the pause', async () => {
-    vi.stubEnv('PLAN_ENFORCEMENT_ENABLED', '0');
+    vi.stubEnv('TARIFFS_ENABLED', '0');
     try {
       const plans = new PlanService(prisma);
       const workspace = new WorkspaceService(prisma, plans);
@@ -1477,7 +1477,7 @@ describe.skipIf(!allowed)('billing with PostgreSQL transactions', () => {
       expect(tools.tasks).toHaveLength(1);
       expect(tools.stats.byService).toBeDefined();
       expect(tools.stats.team).toBeDefined();
-      vi.stubEnv('PLAN_ENFORCEMENT_ENABLED', '1');
+      vi.stubEnv('TARIFFS_ENABLED', '1');
       await expect(
         workspace.template(userId, providerId, template),
       ).resolves.toBeDefined();
@@ -1485,7 +1485,7 @@ describe.skipIf(!allowed)('billing with PostgreSQL transactions', () => {
         'STANDARD',
       );
     } finally {
-      vi.stubEnv('PLAN_ENFORCEMENT_ENABLED', '1');
+      vi.stubEnv('TARIFFS_ENABLED', '1');
     }
   });
 });
