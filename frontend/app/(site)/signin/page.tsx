@@ -1,7 +1,7 @@
 "use client";
 
 import { Suspense, useEffect, useRef, useState } from "react";
-import { Alert, Box, Button, Stack, TextField, Typography } from "@mui/material";
+import { Alert, Box, Button, CircularProgress, Stack, TextField, Typography } from "@mui/material";
 import { signIn, signOut, useSession } from "next-auth/react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { type FormEvent } from "react";
@@ -16,6 +16,7 @@ import { PendingRequestAuthSummary, usePendingRequestContext } from "@/features/
 import { useClientInvitation } from "@/features/client-invitation/use-client-invitation";
 import { RegistrationEmailForm } from "@/features/registration/RegistrationEmailForm";
 import { clearRegistrationProgress, type RegistrationProgress } from "@/features/registration/registration-progress";
+import { OAuthButtons } from "@/features/oauth-sign-in";
 import { REQUEST_INTENT, REQUESTS_PROFILE_RESUME_URL, REQUESTS_PROFILE_URL } from "@/entities/request";
 
 const signInShellSx = {
@@ -34,7 +35,21 @@ export default function SignInPage() {
 function SignInPageFallback() {
   return (
     <Box sx={signInShellSx}>
-      <RainGlassPaper sx={{ width: "100%", maxWidth: 420, p: 4 }} />
+      <RainGlassPaper sx={{ width: "100%", maxWidth: 420, p: 4 }}>
+        <Stack spacing={2.5} sx={{ alignItems: "center" }}>
+          <LogoFull size={80} layout="right" tone="light" priority />
+          <Stack direction="row" spacing={1.5} sx={{ alignItems: "center" }}>
+            <CircularProgress
+              size={22}
+              thickness={4.5}
+              sx={{ color: "common.white", flexShrink: 0 }}
+            />
+            <Typography variant="body2" sx={{ opacity: 0.9 }}>
+              Проверяем сессию и подготавливаем вход…
+            </Typography>
+          </Stack>
+        </Stack>
+      </RainGlassPaper>
     </Box>
   );
 }
@@ -71,9 +86,16 @@ function SignInPageContent() {
   const wrongAccount = isRequestIntent && status === "authenticated" && session?.user.accountKind === "PROVIDER";
   const passwordResetNotice = searchParams.get("notice") === "password-reset";
   const reauthenticate = searchParams.get("reauth") === "1";
+  const oauthErrorParam = searchParams.get("error");
+  const oauthErrorMessage = oauthErrorParam
+    ? oauthErrorParam === "AccessDenied"
+      ? "Вход через внешний сервис отменён."
+      : "Не удалось выполнить вход через внешний сервис. Попробуйте ещё раз или войдите по почте."
+    : null;
   const signUpParams = new URLSearchParams(searchParams.toString());
   signUpParams.delete("notice");
   signUpParams.delete("reauth");
+  signUpParams.delete("error");
   const signUpQuery = signUpParams.toString();
   const signUpHref = signUpQuery ? `/signup?${signUpQuery}` : "/signup";
 
@@ -216,23 +238,36 @@ function SignInPageContent() {
             <Alert severity="error" role="alert">
               {formError}
             </Alert>
+          ) : oauthErrorMessage ? (
+            <Alert severity="warning" role="alert">
+              {oauthErrorMessage}
+            </Alert>
           ) : null}
           {!showPassword ? (
-            <RegistrationEmailForm
-              mode="signin"
-              disabled={formDisabled}
-              accountKind={currentChallenge?.accountKind ?? null}
-              fixedEmail={invitedEmail}
-              initialEmail={email || draftEmail || ""}
-              challenge={currentChallenge}
-              notice={null}
-              onChange={handleVerificationChange}
-              onPasswordRequired={(verifiedEmail) => {
-                setEmail(verifiedEmail);
-                setChallenge(null);
-                setPasswordRequired(true);
-              }}
-            />
+            <>
+              <RegistrationEmailForm
+                mode="signin"
+                disabled={formDisabled}
+                accountKind={currentChallenge?.accountKind ?? null}
+                fixedEmail={invitedEmail}
+                initialEmail={email || draftEmail || ""}
+                challenge={currentChallenge}
+                notice={null}
+                onChange={handleVerificationChange}
+                onPasswordRequired={(verifiedEmail) => {
+                  setEmail(verifiedEmail);
+                  setChallenge(null);
+                  setPasswordRequired(true);
+                }}
+              />
+              {!currentChallenge && !invitedEmail ? (
+                <OAuthButtons
+                  mode="signin"
+                  disabled={formDisabled}
+                  searchParams={searchParams}
+                />
+              ) : null}
+            </>
           ) : (
             <Box component="form" onSubmit={onSubmit}>
               <Stack spacing={2.5}>

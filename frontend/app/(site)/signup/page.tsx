@@ -8,6 +8,7 @@ import {
   Box,
   Button,
   Checkbox,
+  CircularProgress,
   IconButton,
   Dialog,
   DialogActions,
@@ -32,6 +33,8 @@ import { Markdown } from "@/shared/ui/Markdown";
 import { acceptClientInvitation, useClientInvitation } from "@/features/client-invitation/use-client-invitation";
 import { RegistrationEmailForm } from "@/features/registration/RegistrationEmailForm";
 import { clearRegistrationProgress, readRegistrationProgress, type RegistrationProgress } from "@/features/registration/registration-progress";
+import { OAuthButtons } from "@/features/oauth-sign-in";
+import { OAUTH_PROVIDER_META, isOAuthProviderId } from "@/shared/config/oauth-providers";
 import { SITE_HEADER_HEIGHT_PX } from "@/shared/config/site-layout";
 import { themedAuthBackground } from "@/app/(site)/auth-background";
 import { LogoIcon } from "@/shared/ui/LogoIcon";
@@ -86,12 +89,23 @@ const signUpShellSx = {
 
 type SignupAccount = "customer" | "provider";
 
+type OAuthPendingSession = {
+  provider: string;
+  email: string | null;
+  emailVerified: boolean;
+  name: string | null;
+};
+
 function SignUpKindChoice({
   verifiedEmail,
+  verifiedCaption,
+  changeLabel = "Изменить email",
   onChangeEmail,
   onChoose,
 }: {
   readonly verifiedEmail: string;
+  readonly verifiedCaption?: string;
+  readonly changeLabel?: string;
   readonly onChangeEmail: () => void;
   readonly onChoose: (account: SignupAccount) => void;
 }) {
@@ -108,10 +122,17 @@ function SignUpKindChoice({
           </Box>
           
           <Stack spacing={0.5} sx={{ alignItems: "flex-start" }}>
-            <Typography variant="body2" sx={{ overflowWrap: "anywhere" }}>
-              Почта подтверждена · {verifiedEmail}
+            <Typography variant="body2" sx={{ px: 1, overflowWrap: "anywhere" }}>
+              {verifiedCaption ?? `Почта подтверждена · ${verifiedEmail}`}
             </Typography>
-            <Button size="small" color="inherit" onClick={onChangeEmail}>Изменить email</Button>
+            <Button
+              size="small"
+              color="inherit"
+              onClick={onChangeEmail}
+              sx={{ px: 1, justifyContent: "flex-start", textAlign: "left" }}
+            >
+              {changeLabel}
+            </Button>
           </Stack>
           <Stack spacing={0.75}>
             <Button variant="contained" size="large" fullWidth onClick={() => onChoose("customer")}>
@@ -131,10 +152,31 @@ function SignUpKindChoice({
   );
 }
 
-function SignUpPageFallback() {
+function SignUpPageFallback({ isOAuth = false }: { readonly isOAuth?: boolean } = {}) {
   return (
     <Box sx={signUpShellSx}>
-      <RainGlassPaper sx={{ width: "100%", maxWidth: 420, p: 4 }} />
+      <RainGlassPaper sx={{ width: "100%", maxWidth: 440, p: { xs: 2.5, sm: 4 } }}>
+        <Stack spacing={2.5}>
+          <Stack direction="row" spacing={1.5} sx={{ alignItems: "center" }}>
+            <Typography component="h1" variant="h5" sx={{ flex: 1, fontWeight: 700 }}>
+              {isOAuth ? "Подключение аккаунта" : "Регистрация"}
+            </Typography>
+            <LogoIcon size={48} tone="dark" priority />
+          </Stack>
+          <Stack direction="row" spacing={2} sx={{ alignItems: "center", py: 1 }}>
+            <CircularProgress
+              size={24}
+              thickness={4.5}
+              sx={{ color: "common.white", flexShrink: 0 }}
+            />
+            <Typography variant="body2" sx={{ opacity: 0.9 }}>
+              {isOAuth
+                ? "Получаем подтверждённые данные и подготавливаем регистрацию…"
+                : "Подготавливаем форму регистрации…"}
+            </Typography>
+          </Stack>
+        </Stack>
+      </RainGlassPaper>
     </Box>
   );
 }
@@ -150,12 +192,22 @@ function SignUpPageContent() {
   const cityRef = useRef<HTMLButtonElement>(null);
   const [name, setName] = useState("");
   const invitation = useClientInvitation(searchParams.get("returnTo"));
+  const isOAuthParam = searchParams.get("oauth") === "1" && !invitation.path;
+  const [oauthSession, setOAuthSession] = useState<OAuthPendingSession | null>(null);
+  const [oauthLoaded, setOAuthLoaded] = useState(!isOAuthParam);
   const [savedRegistration, setRegistration] = useState<RegistrationProgress | null>(null);
   const [registrationLoaded, setRegistrationLoaded] = useState(false);
   const [verificationNotice, setVerificationNotice] = useState<string | null>(null);
   const [retryEmail, setRetryEmail] = useState("");
   const registration = invitation.path && savedRegistration?.email !== invitation.preview?.email ? null : savedRegistration;
-  const email = registration?.email ?? "";
+  const isOAuthMode = Boolean(oauthSession);
+  const oauthProviderLabel =
+    oauthSession && isOAuthProviderId(oauthSession.provider)
+      ? OAUTH_PROVIDER_META[oauthSession.provider].shortName
+      : "внешний сервис";
+  const hasOAuthVerifiedEmail = Boolean(oauthSession?.emailVerified && oauthSession.email);
+  const isEmailVerified = hasOAuthVerifiedEmail || registration?.stage === "verified";
+  const email = hasOAuthVerifiedEmail && oauthSession?.email ? oauthSession.email : (registration?.email ?? "");
   const [password, setPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
   const [confirmPasswordError, setConfirmPasswordError] = useState<string | null>(null);
@@ -193,7 +245,9 @@ function SignUpPageContent() {
   const accountParam = searchParams.get("account");
   const accountKind = (invitation.path || isRequestIntent) ? "CUSTOMER" : accountParam === "provider" ? "PROVIDER" : accountParam === "customer" ? "CUSTOMER" : null;
   const invitationPath = /^\/(?:client|team|partner)-invitations\/[A-Za-z0-9_-]{43}$/.test(searchParams.get("returnTo") ?? "") ? searchParams.get("returnTo") : null;
-  const signInHref = searchParams.toString() ? `/signin?${searchParams.toString()}` : "/signin";
+  const signInParams = new URLSearchParams(searchParams.toString());
+  signInParams.delete("oauth");
+  const signInHref = signInParams.toString() ? `/signin?${signInParams.toString()}` : "/signin";
 
   const chooseAccount = (account: SignupAccount) => {
     const params = new URLSearchParams(searchParams.toString());
@@ -205,6 +259,63 @@ function SignUpPageContent() {
     setRegistration(readRegistrationProgress());
     setRegistrationLoaded(true);
   }, []);
+
+  const latestRouterRef = useRef(router);
+  latestRouterRef.current = router;
+  const latestSearchStringRef = useRef("");
+  latestSearchStringRef.current = searchParams.toString();
+
+  useEffect(() => {
+    if (!isOAuthParam) {
+      setOAuthSession((prev) => (prev === null ? prev : null));
+      setOAuthLoaded((prev) => (prev ? prev : true));
+      return;
+    }
+
+    let cancelled = false;
+    async function loadOAuthSession() {
+      try {
+        const res = await fetch("/api/auth/signup/oauth-session", { cache: "no-store" });
+        const payload = (await res.json().catch(() => null)) as Partial<OAuthPendingSession> | null;
+        if (cancelled) return;
+        if (!res.ok || !payload || typeof payload.provider !== "string") {
+          setOAuthSession(null);
+          setOAuthLoaded(true);
+          setVerificationNotice(
+            "Сессия входа через внешний сервис истекла. Попробуйте ещё раз или зарегистрируйтесь по почте.",
+          );
+          const nextParams = new URLSearchParams(latestSearchStringRef.current);
+          nextParams.delete("oauth");
+          const query = nextParams.toString();
+          latestRouterRef.current.replace(query ? `/signup?${query}` : "/signup");
+          return;
+        }
+
+        const loadedSession: OAuthPendingSession = {
+          provider: payload.provider,
+          email: typeof payload.email === "string" ? payload.email : null,
+          emailVerified: payload.emailVerified === true,
+          name: typeof payload.name === "string" ? payload.name : null,
+        };
+        setOAuthSession(loadedSession);
+        if (loadedSession.name) {
+          setName((current) => current || loadedSession.name || "");
+        }
+        setOAuthLoaded(true);
+      } catch {
+        if (!cancelled) {
+          setOAuthSession(null);
+          setOAuthLoaded(true);
+          setVerificationNotice("Не удалось загрузить данные внешнего аккаунта. Попробуйте ещё раз.");
+        }
+      }
+    }
+
+    void loadOAuthSession();
+    return () => {
+      cancelled = true;
+    };
+  }, [isOAuthParam]);
 
   const showConfirmPassword = password.length > 0;
   const passwordMismatch = showConfirmPassword && confirmPassword.length > 0 && confirmPassword !== password;
@@ -241,7 +352,7 @@ function SignUpPageContent() {
   }, [status, session, router, isRequestIntent, pending.loaded, pending.draft, signInHref, invitationPath]);
 
   useEffect(() => {
-    if (registration?.stage !== "verified" || !accountKind) return;
+    if (!isEmailVerified || !accountKind) return;
     let cancelled = false;
     async function loadVersions() {
       setVersionsError(null);
@@ -278,7 +389,7 @@ function SignUpPageContent() {
     return () => {
       cancelled = true;
     };
-  }, [registration?.stage, accountKind]);
+  }, [isEmailVerified, accountKind]);
 
   async function openLegalDoc(doc: LegalDocId) {
     setLegalDocOpen(doc);
@@ -319,11 +430,20 @@ function SignUpPageContent() {
     }
   }
 
-  function changeVerifiedEmail() {
-    setRetryEmail(email);
+  function changeVerifiedEmail(expiredNotice?: string) {
+    if (isOAuthMode) {
+      void fetch("/api/auth/signup/oauth-session", { method: "DELETE" }).catch(() => null);
+      setOAuthSession(null);
+      const nextParams = new URLSearchParams(searchParams.toString());
+      nextParams.delete("oauth");
+      const query = nextParams.toString();
+      router.replace(query ? `/signup?${query}` : "/signup");
+    } else {
+      setRetryEmail(email);
+    }
     clearRegistrationProgress();
     setRegistration(null);
-    setVerificationNotice(null);
+    setVerificationNotice(expiredNotice ?? null);
     setFormError(null);
     setDuplicateEmail(false);
     setEmailError(null);
@@ -367,6 +487,7 @@ function SignUpPageContent() {
       hasCity: Boolean(customerCity?.id),
       termsPrivacyAccepted,
       consentAccepted,
+      requirePassword: !isOAuthMode,
     });
     setNameError(fieldErrors.name);
     setEmailError(fieldErrors.email);
@@ -402,16 +523,24 @@ function SignUpPageContent() {
         headers: { "content-type": "application/json" },
         body: JSON.stringify({
           email,
-          password,
+          ...(isOAuthMode ? { authMethod: "oauth" } : { password }),
           ...(accountKind === "CUSTOMER"
             ? { name, customerCityId: customerCity?.id }
-            : {}),
+            : isOAuthMode && name.trim()
+              ? { name }
+              : {}),
           accountKind,
           acceptedLegal: { terms, privacy, consent },
         }),
       });
 
       if (res.status === 403) {
+        if (isOAuthMode) {
+          changeVerifiedEmail(
+            "Сессия входа через внешний сервис истекла. Попробуйте ещё раз или зарегистрируйтесь по почте.",
+          );
+          return;
+        }
         clearRegistrationProgress();
         setRetryEmail(email);
         setRegistration(null);
@@ -457,17 +586,29 @@ function SignUpPageContent() {
         return;
       }
 
+      const createdData = (await res.json().catch(() => null)) as
+        | { loginTicket?: string }
+        | null;
+
       clearRegistrationProgress();
       reachMetrikaGoal("signup_completed", {
         account: accountKind === "PROVIDER" ? "provider" : "customer",
         intent: invitationPath ? "invitation" : isRequestIntent ? "service-request" : "direct",
+        ...(isOAuthMode && oauthSession ? { method: oauthSession.provider } : {}),
       });
       submitted.current = true;
-      const signInRes = await signIn("credentials", {
-        email,
-        password,
-        redirect: false,
-      }).catch(() => null);
+      const signInRes = isOAuthMode
+        ? createdData?.loginTicket
+          ? await signIn("auth-ticket", {
+              ticket: createdData.loginTicket,
+              redirect: false,
+            }).catch(() => null)
+          : null
+        : await signIn("credentials", {
+            email,
+            password,
+            redirect: false,
+          }).catch(() => null);
 
       if (!signInRes?.ok || signInRes.error) {
         navigated = true;
@@ -513,9 +654,11 @@ function SignUpPageContent() {
           : "";
 
   if (invitation.error) return <Box sx={signUpShellSx}><Alert severity="warning">{invitation.error}</Alert></Box>;
-  if (invitation.loading || !registrationLoaded || (isRequestIntent && !pending.loaded)) return <SignUpPageFallback />;
+  if (invitation.loading || !registrationLoaded || !oauthLoaded || (isRequestIntent && !pending.loaded)) {
+    return <SignUpPageFallback isOAuth={isOAuthParam} />;
+  }
 
-  if (registration?.stage !== "verified") {
+  if (!isEmailVerified) {
     const challenge = registration?.stage === "code" ? registration : null;
     const title = challenge ? "Подтверждение почты" : accountKind === "PROVIDER"
       ? "Регистрация исполнителя" : accountKind === "CUSTOMER" ? "Регистрация клиента" : "Регистрация";
@@ -530,10 +673,22 @@ function SignUpPageContent() {
               <LogoIcon size={48} tone="dark" priority />
             </Stack>
             {isRequestIntent ? <PendingRequestAuthSummary draft={pending.draft} loaded={pending.loaded} mode="signup" /> : null}
+            {isOAuthMode && !challenge ? (
+              <Alert
+                severity="info"
+                action={
+                  <Button color="inherit" size="small" onClick={() => changeVerifiedEmail()}>
+                    Отменить
+                  </Button>
+                }
+              >
+                Вход через {oauthProviderLabel} выполнен. Укажите и подтвердите email для уведомлений и договоров.
+              </Alert>
+            ) : null}
             <RegistrationEmailForm
               accountKind={accountKind}
               fixedEmail={invitation.preview?.email}
-              initialEmail={retryEmail || (pending.draft?.kind === "SERVICE" ? pending.draft.customerEmail ?? "" : "")}
+              initialEmail={retryEmail || oauthSession?.email || (pending.draft?.kind === "SERVICE" ? pending.draft.customerEmail ?? "" : "")}
               challenge={challenge}
               notice={verificationNotice}
               onChange={(progress) => {
@@ -545,6 +700,9 @@ function SignUpPageContent() {
               }}
               onPasswordRequired={() => router.replace(signInHref)}
             />
+            {!challenge && !invitation.preview?.email && !isOAuthMode ? (
+              <OAuthButtons mode="signup" searchParams={searchParams} />
+            ) : null}
             <Typography variant="body2" sx={{ textAlign: "center" }}>
               Уже есть аккаунт?{" "}
               <Link href={signInHref} style={{ color: "inherit", fontWeight: 700 }}>Войти</Link>
@@ -559,7 +717,11 @@ function SignUpPageContent() {
     return (
       <SignUpKindChoice
         verifiedEmail={email}
-        onChangeEmail={changeVerifiedEmail}
+        verifiedCaption={
+          isOAuthMode ? `Подключён ${oauthProviderLabel} · ${email}` : undefined
+        }
+        changeLabel={isOAuthMode ? "Другой способ регистрации" : "Изменить email"}
+        onChangeEmail={() => changeVerifiedEmail()}
         onChoose={(account) => {
           reachMetrikaGoal("signup_role_selected", { account });
           chooseAccount(account);
@@ -569,10 +731,14 @@ function SignUpPageContent() {
   }
 
   const registrationTitle = accountKind === "PROVIDER" ? "Регистрация исполнителя" : "Завершите регистрацию";
-  const registrationSubtitle = accountKind === "PROVIDER"
-    ? "Почта подтверждена — придумайте пароль для входа"
-    : "Почта подтверждена — укажите имя, город и пароль";
-  const emailHelper = emailError ?? "Почта подтверждена";
+  const registrationSubtitle = isOAuthMode
+    ? accountKind === "PROVIDER"
+      ? `Аккаунт подтверждён через ${oauthProviderLabel} — примите условия сервиса`
+      : `Аккаунт подтверждён через ${oauthProviderLabel} — укажите имя и город`
+    : accountKind === "PROVIDER"
+      ? "Почта подтверждена — придумайте пароль для входа"
+      : "Почта подтверждена — укажите имя, город и пароль";
+  const emailHelper = emailError ?? (isOAuthMode ? `Подтверждено через ${oauthProviderLabel}` : "Почта подтверждена");
 
   return (
     <Box sx={signUpShellSx}>
@@ -785,11 +951,11 @@ function SignUpPageContent() {
                             size="small"
                             color="inherit"
                             disabled={loading}
-                            onClick={changeVerifiedEmail}
-                            aria-label="Изменить email"
+                            onClick={() => changeVerifiedEmail()}
+                            aria-label={isOAuthMode ? "Другой способ регистрации" : "Изменить email"}
                             sx={{ p: 0, minWidth: 0, fontSize: "inherit", textDecoration: "underline" }}
                           >
-                            Изменить
+                            {isOAuthMode ? "Другой способ" : "Изменить"}
                           </Button>
                         </>
                       )}
@@ -800,78 +966,82 @@ function SignUpPageContent() {
                     formHelperText: { sx: { mt: 0.5, minHeight: 18 } },
                   }}
                 />
-                <TextField
-                  label="Пароль"
-                  inputRef={passwordRef}
-                  type={passwordVisible ? "text" : "password"}
-                  fullWidth
-                  autoComplete="new-password"
-                  size="small"
-                  margin="dense"
-                  value={password}
-                  onChange={(e) => {
-                    const nextPassword = e.target.value;
-                    setPassword(nextPassword);
-                    if (!nextPassword) {
-                      setConfirmPassword("");
-                      setConfirmPasswordVisible(false);
-                    }
-                    if (passwordError) setPasswordError(null);
-                    if (confirmPasswordError) setConfirmPasswordError(null);
-                  }}
-                  disabled={loading}
-                  error={Boolean(passwordError)}
-                  helperText={passwordError ?? `Не короче ${SIGNUP_PASSWORD_MIN_LENGTH} символов`}
-                  slotProps={{
-                    input: {
-                      endAdornment: (
-                        <PasswordVisibilityButton
-                          visible={passwordVisible}
-                          onToggle={() => setPasswordVisible((current) => !current)}
-                        />
-                      ),
-                    },
-                    htmlInput: { maxLength: 120 },
-                    formHelperText: { sx: { mt: 0.5, minHeight: 18 } },
-                  }}
-                />
-                <Box
-                  aria-hidden={showConfirmPassword ? undefined : true}
-                  sx={{
-                    visibility: showConfirmPassword ? "visible" : "hidden",
-                    pointerEvents: showConfirmPassword ? "auto" : "none",
-                  }}
-                >
-                  <TextField
-                    label="Подтвердите пароль"
-                    inputRef={confirmRef}
-                    type={confirmPasswordVisible ? "text" : "password"}
-                    fullWidth
-                    autoComplete="new-password"
-                    size="small"
-                    margin="dense"
-                    value={confirmPassword}
-                    onChange={(e) => {
-                      setConfirmPassword(e.target.value);
-                      if (confirmPasswordError) setConfirmPasswordError(null);
-                    }}
-                    disabled={loading}
-                    error={passwordMismatch || Boolean(confirmPasswordError)}
-                    helperText={confirmPasswordError ?? (passwordMismatch ? "Пароль должен совпадать" : " ")}
-                    slotProps={{
-                      input: {
-                        endAdornment: (
-                          <PasswordVisibilityButton
-                            visible={confirmPasswordVisible}
-                            onToggle={() => setConfirmPasswordVisible((current) => !current)}
-                          />
-                        ),
-                      },
-                      htmlInput: { maxLength: 120, tabIndex: showConfirmPassword ? 0 : -1 },
-                      formHelperText: { sx: { mt: 0.5, minHeight: 18 } },
-                    }}
-                  />
-                </Box>
+                {!isOAuthMode ? (
+                  <>
+                    <TextField
+                      label="Пароль"
+                      inputRef={passwordRef}
+                      type={passwordVisible ? "text" : "password"}
+                      fullWidth
+                      autoComplete="new-password"
+                      size="small"
+                      margin="dense"
+                      value={password}
+                      onChange={(e) => {
+                        const nextPassword = e.target.value;
+                        setPassword(nextPassword);
+                        if (!nextPassword) {
+                          setConfirmPassword("");
+                          setConfirmPasswordVisible(false);
+                        }
+                        if (passwordError) setPasswordError(null);
+                        if (confirmPasswordError) setConfirmPasswordError(null);
+                      }}
+                      disabled={loading}
+                      error={Boolean(passwordError)}
+                      helperText={passwordError ?? `Не короче ${SIGNUP_PASSWORD_MIN_LENGTH} символов`}
+                      slotProps={{
+                        input: {
+                          endAdornment: (
+                            <PasswordVisibilityButton
+                              visible={passwordVisible}
+                              onToggle={() => setPasswordVisible((current) => !current)}
+                            />
+                          ),
+                        },
+                        htmlInput: { maxLength: 120 },
+                        formHelperText: { sx: { mt: 0.5, minHeight: 18 } },
+                      }}
+                    />
+                    <Box
+                      aria-hidden={showConfirmPassword ? undefined : true}
+                      sx={{
+                        visibility: showConfirmPassword ? "visible" : "hidden",
+                        pointerEvents: showConfirmPassword ? "auto" : "none",
+                      }}
+                    >
+                      <TextField
+                        label="Подтвердите пароль"
+                        inputRef={confirmRef}
+                        type={confirmPasswordVisible ? "text" : "password"}
+                        fullWidth
+                        autoComplete="new-password"
+                        size="small"
+                        margin="dense"
+                        value={confirmPassword}
+                        onChange={(e) => {
+                          setConfirmPassword(e.target.value);
+                          if (confirmPasswordError) setConfirmPasswordError(null);
+                        }}
+                        disabled={loading}
+                        error={passwordMismatch || Boolean(confirmPasswordError)}
+                        helperText={confirmPasswordError ?? (passwordMismatch ? "Пароль должен совпадать" : " ")}
+                        slotProps={{
+                          input: {
+                            endAdornment: (
+                              <PasswordVisibilityButton
+                                visible={confirmPasswordVisible}
+                                onToggle={() => setConfirmPasswordVisible((current) => !current)}
+                              />
+                            ),
+                          },
+                          htmlInput: { maxLength: 120, tabIndex: showConfirmPassword ? 0 : -1 },
+                          formHelperText: { sx: { mt: 0.5, minHeight: 18 } },
+                        }}
+                      />
+                    </Box>
+                  </>
+                ) : null}
               </Stack>
             </Stack>
 

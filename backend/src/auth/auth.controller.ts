@@ -21,6 +21,13 @@ import { ForgotPasswordDto } from './dto/forgot-password.dto';
 import { ResetPasswordDto } from './dto/reset-password.dto';
 import { PasswordResetMessageDto } from './dto/password-reset-message.dto';
 import { PasswordResetService } from './password-reset.service';
+import { OAuthAuthService } from './oauth-auth.service';
+import {
+  ConsumeLoginTicketDto,
+  OAuthAuthenticateDto,
+  OAuthPendingSessionQueryDto,
+  OAuthSignupDto,
+} from './dto/oauth.dto';
 import { ApiValidationErrorResponseDto } from '../common/dto/api-error-response.dto';
 import { ApiStandardErrors } from '../common/swagger/api-standard-errors.decorator';
 
@@ -30,6 +37,7 @@ import { ApiStandardErrors } from '../common/swagger/api-standard-errors.decorat
 export class AuthController {
   constructor(
     private readonly authService: AuthService,
+    private readonly oauthAuthService: OAuthAuthService,
     private readonly internalAuthService: InternalAuthService,
     private readonly verification: EmailVerificationService,
     private readonly passwordReset: PasswordResetService,
@@ -113,5 +121,67 @@ export class AuthController {
   async getContext(@Req() request: Request) {
     const userId = this.internalAuthService.getUserIdFromRequest(request);
     return this.authService.getUserAuthContext(userId);
+  }
+
+  @Post('oauth/authenticate')
+  @HttpCode(200)
+  @ApiOkResponse({
+    description:
+      'Вход существующего OAuth-пользователя, авто-сшивка по подтверждённому email или запуск дорегистрации.',
+  })
+  async authenticateOAuth(
+    @Body() body: OAuthAuthenticateDto,
+    @Req() request: RequestWithChanges,
+  ) {
+    this.internalAuthService.assertServiceRequest(request, 'auth-oauth');
+    const { changedRequestIds, ...result } =
+      await this.oauthAuthService.authenticate(body);
+    request.changedRequestIds = changedRequestIds;
+    return result;
+  }
+
+  @Post('oauth/pending-session')
+  @HttpCode(200)
+  @ApiOkResponse({
+    description:
+      'Данные незавершённой OAuth-регистрации для предзаполнения /signup.',
+  })
+  getOAuthPendingSession(
+    @Body() body: OAuthPendingSessionQueryDto,
+    @Req() request: Request,
+  ) {
+    this.internalAuthService.assertServiceRequest(request, 'auth-oauth');
+    return this.oauthAuthService.getPendingSession(body.oauthToken);
+  }
+
+  @Post('oauth/signup')
+  @ApiOkResponse({
+    description:
+      'Завершение регистрации через OAuth-провайдера с выдачей одноразового loginTicket.',
+  })
+  @ApiUnprocessableEntityResponse({
+    type: ApiValidationErrorResponseDto,
+    description: 'Validation failed',
+  })
+  async signupOAuth(
+    @Body() body: OAuthSignupDto,
+    @Req() request: RequestWithChanges,
+  ) {
+    this.internalAuthService.assertServiceRequest(request, 'auth-oauth');
+    const { changedRequestIds, ...created } =
+      await this.oauthAuthService.signup(body);
+    request.changedRequestIds = changedRequestIds;
+    return created;
+  }
+
+  @Post('oauth/consume-ticket')
+  @HttpCode(200)
+  @ApiOkResponse({ type: AuthorizedUserDto })
+  consumeLoginTicket(
+    @Body() body: ConsumeLoginTicketDto,
+    @Req() request: Request,
+  ) {
+    this.internalAuthService.assertServiceRequest(request, 'auth-oauth');
+    return this.oauthAuthService.consumeLoginTicket(body.ticket);
   }
 }

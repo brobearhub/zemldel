@@ -1,6 +1,12 @@
 import { NextRequest, NextResponse } from "next/server";
 import { fetchBackend } from "@/shared/api/backend/server";
-import { SIGNUP_PROOF_COOKIE, signupProofCookieOptions } from "./proof-cookie";
+import { createInternalServiceToken } from "@/shared/api/backend/server/internal-auth";
+import {
+  OAUTH_SIGNUP_PROOF_COOKIE,
+  oauthSignupProofCookieOptions,
+  SIGNUP_PROOF_COOKIE,
+  signupProofCookieOptions,
+} from "./proof-cookie";
 
 type AcceptedLegal = {
   terms?: unknown;
@@ -17,12 +23,9 @@ function isValidEmail(value: string): boolean {
 }
 
 export async function POST(request: NextRequest) {
-  const registrationToken = request.cookies.get(SIGNUP_PROOF_COOKIE)?.value;
-  if (!registrationToken) {
-    return NextResponse.json({ error: "Подтвердите email ещё раз" }, { status: 403 });
-  }
   try {
     const body = (await request.json()) as {
+      authMethod?: unknown;
       email?: unknown;
       password?: unknown;
       name?: unknown;
@@ -30,6 +33,21 @@ export async function POST(request: NextRequest) {
       accountKind?: unknown;
       acceptedLegal?: AcceptedLegal;
     };
+
+    const isOAuthSignup = body.authMethod === "oauth";
+    const registrationToken = request.cookies.get(SIGNUP_PROOF_COOKIE)?.value;
+    const oauthToken = request.cookies.get(OAUTH_SIGNUP_PROOF_COOKIE)?.value;
+
+    if (isOAuthSignup) {
+      if (!oauthToken) {
+        return NextResponse.json(
+          { error: "Сессия входа через внешний сервис истекла. Начните заново." },
+          { status: 403 },
+        );
+      }
+    } else if (!registrationToken) {
+      return NextResponse.json({ error: "Подтвердите email ещё раз" }, { status: 403 });
+    }
 
     const email = typeof body.email === "string" ? body.email.trim().toLowerCase() : "";
     const password = typeof body.password === "string" ? body.password : "";
@@ -47,8 +65,10 @@ export async function POST(request: NextRequest) {
     if (accountKind === "CUSTOMER" && !name) fieldErrors.name = "Укажите имя";
     if (!email) fieldErrors.email = "Введите email";
     else if (!isValidEmail(email)) fieldErrors.email = "Введите корректный email";
-    if (!password) fieldErrors.password = "Введите пароль";
-    else if (password.length < 6) fieldErrors.password = "Пароль должен быть не короче 6 символов";
+    if (!isOAuthSignup) {
+      if (!password) fieldErrors.password = "Введите пароль";
+      else if (password.length < 6) fieldErrors.password = "Пароль должен быть не короче 6 символов";
+    }
     if (accountKind === "CUSTOMER" && !customerCityId) fieldErrors.customerCityId = "Выберите локацию из списка";
     if (!accountKind) fieldErrors.accountKind = "Выберите, кем зарегистрироваться";
     if (!terms || !privacy || !consent) fieldErrors.acceptedLegal = "Нужно принять соглашение, политику и согласие";
@@ -57,25 +77,48 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ fieldErrors }, { status: 400 });
     }
 
-    const response = await fetchBackend("/auth/signup", {
-      method: "POST",
-      headers: {
-        "content-type": "application/json",
-      },
-      body: JSON.stringify({
-        email,
-        registrationToken,
-        password,
-        ...(accountKind === "CUSTOMER" ? { name, customerCityId } : {}),
-        accountKind,
-        acceptedLegal: { terms, privacy, consent },
-      }),
-    });
+    const response = isOAuthSignup
+      ? await fetchBackend("/auth/oauth/signup", {
+          method: "POST",
+          headers: {
+            "content-type": "application/json",
+            "x-internal-service-auth": createInternalServiceToken("auth-oauth"),
+          },
+          body: JSON.stringify({
+            oauthToken,
+            ...(registrationToken ? { registrationToken } : {}),
+            email,
+            ...(accountKind === "CUSTOMER" ? { name, customerCityId } : name ? { name } : {}),
+            accountKind,
+            acceptedLegal: { terms, privacy, consent },
+          }),
+        })
+      : await fetchBackend("/auth/signup", {
+          method: "POST",
+          headers: {
+            "content-type": "application/json",
+          },
+          body: JSON.stringify({
+            email,
+            registrationToken,
+            password,
+            ...(accountKind === "CUSTOMER" ? { name, customerCityId } : {}),
+            accountKind,
+            acceptedLegal: { terms, privacy, consent },
+          }),
+        });
+
     const payload = (await response.json().catch(() => null)) as unknown;
 
     if (response.ok) {
       const result = NextResponse.json(payload, { status: response.status });
       result.cookies.set(SIGNUP_PROOF_COOKIE, "", { ...signupProofCookieOptions, maxAge: 0 });
+      if (isOAuthSignup) {
+        result.cookies.set(OAUTH_SIGNUP_PROOF_COOKIE, "", {
+          ...oauthSignupProofCookieOptions,
+          maxAge: 0,
+        });
+      }
       return result;
     }
 
@@ -98,7 +141,7 @@ export async function POST(request: NextRequest) {
     const backendFieldErrors: FieldErrors = {};
     const lc = message.toLowerCase();
     if (lc.includes("email")) backendFieldErrors.email = message;
-    if (lc.includes("password")) backendFieldErrors.password = message;
+    if (!isOAuthSignup && lc.includes("password")) backendFieldErrors.password = message;
     if (lc === "conflict") backendFieldErrors.email = "Этот email уже зарегистрирован";
 
     return NextResponse.json(

@@ -3,6 +3,7 @@ import { AuthController } from './auth.controller';
 import { EmailVerificationService } from './email-verification.service';
 import { AuthService } from './auth.service';
 import { InternalAuthService } from './internal-auth.service';
+import { OAuthAuthService } from './oauth-auth.service';
 import { PasswordResetService } from './password-reset.service';
 import {
   createMailSender,
@@ -18,6 +19,7 @@ import { LegalDocsModule } from '../legal-docs/legal-docs.module';
   controllers: [AuthController],
   providers: [
     AuthService,
+    OAuthAuthService,
     EmailVerificationService,
     InternalAuthService,
     {
@@ -33,6 +35,7 @@ import { LegalDocsModule } from '../legal-docs/legal-docs.module';
   ],
   exports: [
     AuthService,
+    OAuthAuthService,
     EmailVerificationService,
     InternalAuthService,
     MAIL_SENDER,

@@ -57,6 +57,8 @@ backend либо обеспечить проксирование `/socket.io` н
 | `BACKEND_API_URL` | Доступный из контейнера адрес Nest, например `https://api.zemledel.ru`. `localhost` здесь означает сам контейнер frontend. |
 | `INTERNAL_API_SECRET` | Тот же секрет, что у backend. |
 | `SOCKET_JWT_SECRET` | Тот же секрет, что у backend. |
+| `YANDEX_CLIENT_ID` | Необязательно: ClientID из `oauth.yandex.ru` для включения входа/регистрации через Яндекс ID (`Redirect URI`: `{NEXTAUTH_URL}/api/auth/callback/yandex`). |
+| `YANDEX_CLIENT_SECRET` | Необязательно: Client secret из `oauth.yandex.ru` (парой к `YANDEX_CLIENT_ID`). |
 | `MAINTENANCE_MODE` | Необязательно: `true` включает страницу технических работ. |
 
 Секреты передаются при запуске контейнера через настройки платформы. Они не

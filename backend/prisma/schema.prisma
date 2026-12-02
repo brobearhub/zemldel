@@ -398,6 +398,7 @@ model User {
   storyUnfollowedBy         StoryAuthorUnfollow[]    @relation("StoryUnfollowedUser")
   storyConversationReads    StoryConversationRead[]
   passwordResetTokens       PasswordResetToken[]
+  authLoginTickets          AuthLoginTicket[]
   emailVerifications        EmailVerification[]
   decidedVerificationRequests   ProviderVerificationRequest[] @relation("VerificationDecidedBy")
   fnsManualVerificationRequests ProviderVerificationRequest[] @relation("VerificationFnsMarkedBy")
@@ -493,6 +494,37 @@ model PasswordResetToken {
   user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@index([userId])
+}
+
+/// Временная сессия дорегистрации через OAuth-провайдера до выбора роли и принятия 152-ФЗ.
+model OAuthPendingRegistration {
+  id                String   @id @default(uuid()) @db.Uuid
+  tokenHash         String   @unique
+  provider          String
+  providerAccountId String
+  email             String?
+  emailVerified     Boolean  @default(false)
+  name              String?
+  firstName         String?
+  lastName          String?
+  expiresAt         DateTime
+  createdAt         DateTime @default(now())
+
+  @@unique([provider, providerAccountId])
+  @@index([expiresAt])
+}
+
+/// Одноразовый короткоживущий тикет входа для NextAuth после OAuth-регистрации.
+model AuthLoginTicket {
+  id        String   @id @default(uuid()) @db.Uuid
+  tokenHash String   @unique
+  userId    String   @db.Uuid
+  expiresAt DateTime
+  createdAt DateTime @default(now())
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([expiresAt])
 }
 
 model Provider {

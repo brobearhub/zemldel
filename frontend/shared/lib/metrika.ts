@@ -8,11 +8,15 @@ export type MetrikaGoal =
   | "signup_code_sent"
   | "signup_email_verified"
   | "signup_role_selected"
-  | "signup_completed";
+  | "signup_completed"
+  | "oauth_auth_started";
 
 export type MetrikaGoalParams = {
   account?: "customer" | "provider";
   intent?: "service-request" | "invitation" | "direct";
+  provider?: string;
+  mode?: "signin" | "signup";
+  method?: string;
 };
 
 declare global {

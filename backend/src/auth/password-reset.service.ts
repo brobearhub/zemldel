@@ -26,10 +26,10 @@ export class PasswordResetService {
     const email = emailInput.trim().toLowerCase();
     const user = await this.prisma.user.findUnique({
       where: { email },
-      select: { id: true, passwordHash: true },
+      select: { id: true, passwordHash: true, emailVerified: true },
     });
 
-    if (user?.passwordHash) {
+    if (user && (user.passwordHash || user.emailVerified)) {
       const token = randomBytes(32).toString('base64url');
       const tokenHash = hashToken(token);
       const expiresAt = new Date(Date.now() + RESET_TTL_MS);
