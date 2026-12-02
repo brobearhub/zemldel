@@ -30,16 +30,20 @@ export function validateSignupForm(input: {
   hasCity: boolean;
   termsPrivacyAccepted: boolean;
   consentAccepted: boolean;
+  requirePassword?: boolean;
 }): SignupFieldErrors {
   const errors = { ...EMPTY_ERRORS };
   const isCustomer = input.accountKind === "CUSTOMER";
+  const requirePassword = input.requirePassword !== false;
   if (isCustomer && !input.name.trim()) errors.name = "Укажите имя";
   if (!normalizeContactEmailInput(input.email).email) errors.email = INVALID_CONTACT_EMAIL_MESSAGE;
-  if (input.password.length < SIGNUP_PASSWORD_MIN_LENGTH) {
-    errors.password = "Пароль должен быть не короче 6 символов";
-  }
-  if (input.confirmPassword !== input.password) {
-    errors.confirmPassword = "Пароль должен совпадать";
+  if (requirePassword) {
+    if (input.password.length < SIGNUP_PASSWORD_MIN_LENGTH) {
+      errors.password = "Пароль должен быть не короче 6 символов";
+    }
+    if (input.confirmPassword !== input.password) {
+      errors.confirmPassword = "Пароль должен совпадать";
+    }
   }
   if (isCustomer && !input.hasCity) errors.city = "Выберите город";
   if (!input.termsPrivacyAccepted || !input.consentAccepted) {

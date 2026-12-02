@@ -1,6 +1,7 @@
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import SignInPage from "./page";
 import { readRegistrationProgress } from "@/features/registration/registration-progress";
+import { OAuthProvidersConfigProvider } from "@/shared/config/oauth-providers-config";
 
 const mocks = vi.hoisted(() => ({
   push: vi.fn(),
@@ -103,4 +104,42 @@ it("показывает поле после определения сессии
   expect(mocks.fetch).toHaveBeenCalledWith("/api/auth/signin/email", expect.objectContaining({
     body: JSON.stringify({ email: "browser@example.com" }),
   }));
+});
+
+it("отображает кнопку Яндекс ID под основной формой почты и скрывает её на шаге ввода пароля", async () => {
+  let resolveSignIn: (value: { ok: boolean }) => void = () => undefined;
+  mocks.signIn.mockImplementation(
+    () =>
+      new Promise<{ ok: boolean }>((resolve) => {
+        resolveSignIn = resolve;
+      }),
+  );
+  render(
+    <OAuthProvidersConfigProvider providers={["yandex"]}>
+      <SignInPage />
+    </OAuthProvidersConfigProvider>,
+  );
+
+  const primaryButton = screen.getByRole("button", { name: "Продолжить" });
+  const yandexButton = screen.getByRole("button", { name: "Войти с Яндекс ID" });
+  expect(
+    primaryButton.compareDocumentPosition(yandexButton) & Node.DOCUMENT_POSITION_FOLLOWING,
+  ).toBeTruthy();
+
+  fireEvent.click(yandexButton);
+  expect(yandexButton).toHaveAttribute("aria-busy", "true");
+  expect(screen.getByText("Войти с Яндекс ID")).toBeVisible();
+  await waitFor(() =>
+    expect(mocks.signIn).toHaveBeenCalledWith("yandex", {
+      callbackUrl: "/signin?returnTo=%2Fprofile",
+    }),
+  );
+  resolveSignIn({ ok: true });
+
+  respond({ status: "password_required" });
+  fireEvent.change(screen.getByLabelText("Email"), { target: { value: "user@example.com" } });
+  fireEvent.click(primaryButton);
+
+  expect(await screen.findByLabelText("Пароль", { selector: "input" })).toBeVisible();
+  expect(screen.queryByRole("button", { name: "Войти с Яндекс ID" })).not.toBeInTheDocument();
 });

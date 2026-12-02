@@ -4,7 +4,9 @@ import { redirect } from "next/navigation";
 import { Box } from "@mui/material";
 import { getServerAuthSession } from "@/core/auth";
 import { getActiveMembership, resolveAccountKind } from "@/core/auth/authorization";
+import { getEnabledOAuthProviderIds } from "@/core/auth/providers/registry";
 import { providerWithoutProfileRedirect } from "@/core/auth/provider-onboarding-gate";
+import { OAuthProvidersConfigProvider } from "@/shared/config/oauth-providers-config";
 import { TariffsConfigProvider } from "@/shared/config/tariffs-config";
 import { getTariffsEnabled } from "@/shared/config/tariffs.server";
 import { SiteChrome } from "./SiteChrome";
@@ -28,11 +30,15 @@ export default async function SiteLayout({ children }: Props) {
   });
   if (onboardingPath) redirect(onboardingPath);
 
+  const enabledOAuthProviders = getEnabledOAuthProviderIds();
+
   return (
     <Box sx={{ minHeight: "100dvh", bgcolor: "background.default" }}>
-      <TariffsConfigProvider enabled={tariffsEnabled}>
-        <SiteChrome>{children}</SiteChrome>
-      </TariffsConfigProvider>
+      <OAuthProvidersConfigProvider providers={enabledOAuthProviders}>
+        <TariffsConfigProvider enabled={tariffsEnabled}>
+          <SiteChrome>{children}</SiteChrome>
+        </TariffsConfigProvider>
+      </OAuthProvidersConfigProvider>
     </Box>
   );
 }

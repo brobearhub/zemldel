@@ -60,4 +60,14 @@ describe('AuthService.signup', () => {
       },
     });
   });
+
+  it('getUserAuthContext возвращает null без запроса к БД, если userId не UUID', async () => {
+    const prisma = {
+      user: { findUnique: vi.fn() },
+    };
+    const service = new AuthService(prisma as never, {} as never);
+
+    expect(await service.getUserAuthContext('205455364')).toBeNull();
+    expect(prisma.user.findUnique).not.toHaveBeenCalled();
+  });
 });

@@ -54,13 +54,36 @@ describe('PasswordResetService.requestReset', () => {
     expect(result.message).toBe(FORGOT_PASSWORD_MESSAGE);
     expect(prisma.user.findUnique).toHaveBeenCalledWith({
       where: { email: 'user@example.com' },
-      select: { id: true, passwordHash: true },
+      select: { id: true, passwordHash: true, emailVerified: true },
     });
     expect(prisma.$transaction).toHaveBeenCalledOnce();
     expect(mail.send).toHaveBeenCalledOnce();
     const sent = mail.send.mock.calls[0]?.[0] as { to: string; text: string };
     expect(sent.to).toBe('user@example.com');
     expect(sent.text).toContain('http://localhost:4000/reset-password?token=');
+  });
+
+  it('позволяет задать пароль через сброс для подтверждённого OAuth-аккаунта без passwordHash', async () => {
+    const prisma = {
+      user: {
+        findUnique: vi.fn().mockResolvedValue({
+          id: USER_ID,
+          passwordHash: null,
+          emailVerified: new Date(),
+        }),
+      },
+      passwordResetToken: {
+        updateMany: vi.fn().mockReturnValue('update'),
+        create: vi.fn().mockReturnValue('create'),
+      },
+      $transaction: vi.fn().mockResolvedValue([]),
+    };
+    const mail = { send: vi.fn().mockResolvedValue(undefined) };
+
+    await makeService(prisma, mail).requestReset('oauth@yandex.ru');
+
+    expect(prisma.$transaction).toHaveBeenCalledOnce();
+    expect(mail.send).toHaveBeenCalledOnce();
   });
 });
 

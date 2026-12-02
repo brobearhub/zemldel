@@ -167,8 +167,15 @@ export class AuthService {
     };
   }
 
-  async getUserAuthContext(userId: string): Promise<AuthorizedUser | null> {
-    const user = await this.prisma.user.findUnique({
+  async getUserAuthContext(
+    userId: string,
+    db: Pick<PrismaService, 'user'> = this.prisma,
+  ): Promise<AuthorizedUser | null> {
+    if (!this.isUuid(userId)) {
+      return null;
+    }
+
+    const user = await db.user.findUnique({
       where: { id: userId },
       select: userAuthSelect,
     });

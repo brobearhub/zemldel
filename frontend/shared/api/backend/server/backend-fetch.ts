@@ -2,7 +2,10 @@ import "server-only";
 
 import { NextResponse } from "next/server";
 import { backendSwaggerFetch } from "./swagger-transport";
-import { createInternalAuthTokenForUserId } from "./internal-auth";
+import {
+  createInternalAuthTokenForUserId,
+  createInternalServiceToken,
+} from "./internal-auth";
 
 async function parseBackendBody(response: Response) {
   const contentType = response.headers.get("content-type") ?? "";
@@ -28,6 +31,45 @@ export function createInternalAuthHeaders(userId: string) {
   return {
     "x-internal-auth": createInternalAuthTokenForUserId(userId),
   };
+}
+
+export function createInternalServiceHeaders(scope = "auth-oauth") {
+  return {
+    "x-internal-service-auth": createInternalServiceToken(scope),
+  };
+}
+
+export async function fetchBackendAsService(
+  path: string,
+  init?: RequestInit,
+  scope = "auth-oauth",
+) {
+  const headers = new Headers(init?.headers);
+  headers.set("x-internal-service-auth", createInternalServiceToken(scope));
+  return fetchBackend(path, { ...init, headers });
+}
+
+export async function fetchBackendJsonAsService<T>(
+  path: string,
+  init?: RequestInit,
+  scope = "auth-oauth",
+): Promise<T> {
+  const response = await fetchBackendAsService(path, init, scope);
+  const body = await parseBackendBody(response);
+
+  if (!response.ok) {
+    const detail =
+      typeof body === "object" && body && "error" in body && typeof body.error === "string"
+        ? body.error
+        : null;
+    const message = detail
+      ? `Backend request failed with status ${response.status}: ${detail}`
+      : `Backend request failed with status ${response.status}`;
+
+    throw new BackendApiError(message, response.status, body);
+  }
+
+  return body as T;
 }
 
 export async function fetchBackend(path: string, init?: RequestInit) {

@@ -3,6 +3,7 @@ import { ThemeProvider } from "@mui/material";
 import { createLegacyAuthTheme } from "@/core/theme/legacyAuthTheme";
 import { clearRegistrationProgress, saveRegistrationProgress } from "@/features/registration/registration-progress";
 import { METRIKA_COUNTER_ID } from "@/shared/lib/metrika";
+import { OAuthProvidersConfigProvider } from "@/shared/config/oauth-providers-config";
 import SignUpPage from "./page";
 
 const state = vi.hoisted(() => ({
@@ -144,4 +145,73 @@ it.each([true, false])("завершает регистрацию клиента
   });
   expect(state.replace).toHaveBeenCalledTimes(1);
   expect(state.fetch).toHaveBeenCalledWith(`/api${path}/accept`, expect.objectContaining({ method: "POST", body: "{}" }));
+});
+
+it("на первом шаге показывает почту первой и Яндекс ID ниже, а после возврата из Яндекс ID завершает регистрацию без пароля", async () => {
+  const firstRender = render(
+    <ThemeProvider theme={theme}>
+      <OAuthProvidersConfigProvider providers={["yandex"]}>
+        <SignUpPage />
+      </OAuthProvidersConfigProvider>
+    </ThemeProvider>,
+  );
+
+  const emailCta = await screen.findByRole("button", { name: "Получить код" });
+  const yandexCta = screen.getByRole("button", { name: "Продолжить с Яндекс ID" });
+  expect(
+    emailCta.compareDocumentPosition(yandexCta) & Node.DOCUMENT_POSITION_FOLLOWING,
+  ).toBeTruthy();
+  firstRender.unmount();
+
+  state.params = new URLSearchParams({ oauth: "1", account: "customer" });
+  state.signIn.mockResolvedValue({ ok: true });
+  let resolveOAuthSession: (res: Response) => void = () => undefined;
+  state.fetch.mockImplementation(async (url: string) => {
+    if (url === "/api/auth/signup/oauth-session") {
+      return new Promise<Response>((resolve) => {
+        resolveOAuthSession = resolve;
+      });
+    }
+    if (url === "/api/auth/signup") {
+      return Response.json({ id: "oauth-user", loginTicket: "t".repeat(43) }, { status: 201 });
+    }
+    return Response.json({ version: "v1" });
+  });
+
+  renderPage();
+  expect(screen.getByRole("heading", { name: "Подключение аккаунта" })).toBeVisible();
+  expect(
+    screen.getByText("Получаем подтверждённые данные и подготавливаем регистрацию…"),
+  ).toBeVisible();
+  expect(screen.getByRole("progressbar")).toBeVisible();
+
+  resolveOAuthSession(
+    Response.json({
+      provider: "yandex",
+      email: "ivan@yandex.ru",
+      emailVerified: true,
+      name: "Иван Петров",
+    }),
+  );
+
+  expect(await screen.findByText("Аккаунт подтверждён через Яндекс ID — укажите имя и город")).toBeVisible();
+  expect(screen.getByLabelText("Имя")).toHaveValue("Иван Петров");
+  expect(screen.getByLabelText("Email")).toHaveValue("ivan@yandex.ru");
+  expect(screen.queryByLabelText("Пароль", { selector: "input" })).not.toBeInTheDocument();
+
+  fireEvent.click(screen.getByRole("button", { name: "Выберите город" }));
+  const submit = screen.getByRole("button", { name: "Завершить регистрацию" });
+  await waitFor(() => expect(submit).toBeEnabled());
+  screen.getAllByRole("checkbox").forEach((checkbox) => fireEvent.click(checkbox));
+  fireEvent.click(submit);
+
+  await waitFor(() =>
+    expect(state.signIn).toHaveBeenCalledWith("auth-ticket", {
+      ticket: "t".repeat(43),
+      redirect: false,
+    }),
+  );
+  await waitFor(() =>
+    expect(state.replace).toHaveBeenCalledWith("/profile?section=requests&welcome=1"),
+  );
 });

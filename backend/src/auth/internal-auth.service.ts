@@ -11,6 +11,13 @@ type InternalAuthPayload = {
   userId: string;
 };
 
+type InternalServicePayload = {
+  scope: string;
+  iat: number;
+};
+
+const SERVICE_TOKEN_MAX_SKEW_MS = 60_000;
+
 function toBase64Url(input: string) {
   return Buffer.from(input, 'utf8').toString('base64url');
 }
@@ -82,8 +89,70 @@ export class InternalAuthService {
     return this.verifyToken(token).userId;
   }
 
+  verifyServiceToken(
+    token: string | undefined,
+    expectedScope = 'auth-oauth',
+    now = Date.now(),
+  ): InternalServicePayload {
+    if (!token) {
+      throw new UnauthorizedException('Missing internal service token');
+    }
+
+    const [encodedPayload, signature] = token.split('.');
+    if (!encodedPayload || !signature) {
+      throw new UnauthorizedException('Malformed internal service token');
+    }
+
+    const expected = this.sign(encodedPayload);
+    const actualBuffer = Buffer.from(signature, 'hex');
+    const expectedBuffer = Buffer.from(expected, 'hex');
+
+    if (
+      actualBuffer.length !== expectedBuffer.length ||
+      !timingSafeEqual(actualBuffer, expectedBuffer)
+    ) {
+      throw new ForbiddenException('Invalid internal service token');
+    }
+
+    let payload: Partial<InternalServicePayload>;
+    try {
+      payload = JSON.parse(
+        fromBase64Url(encodedPayload),
+      ) as Partial<InternalServicePayload>;
+    } catch {
+      throw new UnauthorizedException('Malformed internal service token');
+    }
+
+    if (
+      payload.scope !== expectedScope ||
+      typeof payload.iat !== 'number' ||
+      !Number.isFinite(payload.iat)
+    ) {
+      throw new ForbiddenException('Invalid internal service token scope');
+    }
+
+    if (Math.abs(now - payload.iat) > SERVICE_TOKEN_MAX_SKEW_MS) {
+      throw new UnauthorizedException('Expired internal service token');
+    }
+
+    return { scope: payload.scope, iat: payload.iat };
+  }
+
+  assertServiceRequest(request: Request, expectedScope = 'auth-oauth') {
+    const token = request.header('x-internal-service-auth');
+    this.verifyServiceToken(token, expectedScope);
+  }
+
   static createTokenForUserId(userId: string, secret: string) {
     const payload = toBase64Url(JSON.stringify({ userId }));
+    const signature = createHmac('sha256', secret)
+      .update(payload)
+      .digest('hex');
+    return `${payload}.${signature}`;
+  }
+
+  static createServiceToken(scope: string, secret: string, iat = Date.now()) {
+    const payload = toBase64Url(JSON.stringify({ scope, iat }));
     const signature = createHmac('sha256', secret)
       .update(payload)
       .digest('hex');
