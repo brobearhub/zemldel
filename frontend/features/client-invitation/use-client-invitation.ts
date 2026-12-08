@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { REQUESTS_PROFILE_URL } from "@/entities/request/pending-request";
 import { teamApi } from "@/shared/lib/team-api";
 
 export type ClientInvitationPreview = {
@@ -8,12 +9,25 @@ export type ClientInvitationPreview = {
   email: string;
   expiresAt: string;
   accepted: boolean;
+  requestId?: string | null;
+  requestTitle?: string | null;
+};
+
+export type AcceptClientInvitationResult = {
+  clientId: string;
+  requestId?: string | null;
 };
 
 type Result = { path: string; preview?: ClientInvitationPreview; error?: string };
 
+export function resolveClientInvitationDestination(requestId?: string | null): string {
+  return requestId
+    ? `/profile/requests/${encodeURIComponent(requestId)}`
+    : REQUESTS_PROFILE_URL;
+}
+
 export function acceptClientInvitation(path: string) {
-  return teamApi(`/api${path}/accept`, {
+  return teamApi<AcceptClientInvitationResult>(`/api${path}/accept`, {
     method: "POST",
     headers: { "content-type": "application/json" },
     body: "{}",

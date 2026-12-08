@@ -147,6 +147,30 @@ it.each([true, false])("завершает регистрацию клиента
   expect(state.fetch).toHaveBeenCalledWith(`/api${path}/accept`, expect.objectContaining({ method: "POST", body: "{}" }));
 });
 
+it("после регистрации по письму о создании заявки перенаправляет сразу в заявку", async () => {
+  const path = "/client-invitations/" + "y".repeat(43);
+  state.params.set("returnTo", path);
+  saveRegistrationProgress({ stage: "verified", email, accountKind: "CUSTOMER" });
+  state.signIn.mockResolvedValue({ ok: true });
+  state.fetch.mockImplementation(async (url: string) => {
+    if (url === `/api${path}`) return Response.json({ email, providerName: "Бюро", accepted: false, requestId: "req-99" });
+    if (url === "/api/auth/signup") return Response.json({ id: "customer" }, { status: 201 });
+    if (url === `/api${path}/accept`) return Response.json({ clientId: "client", requestId: "req-99" });
+    return Response.json({ version: "v1" });
+  });
+  renderPage();
+  expect(await screen.findByRole("heading", { name: "Завершите регистрацию" })).toBeVisible();
+  fireEvent.change(screen.getByLabelText("Имя"), { target: { value: "Анна" } });
+  fireEvent.change(screen.getByLabelText("Пароль", { selector: "input" }), { target: { value: "secret1" } });
+  fireEvent.change(screen.getByLabelText("Подтвердите пароль", { selector: "input" }), { target: { value: "secret1" } });
+  fireEvent.click(screen.getByRole("button", { name: "Выберите город" }));
+  const submit = screen.getByRole("button", { name: "Завершить регистрацию" });
+  await waitFor(() => expect(submit).toBeEnabled());
+  screen.getAllByRole("checkbox").forEach((checkbox) => fireEvent.click(checkbox));
+  fireEvent.click(submit);
+  await waitFor(() => expect(state.replace).toHaveBeenCalledWith("/profile/requests/req-99"));
+});
+
 it("на первом шаге показывает почту первой и Яндекс ID ниже, а после возврата из Яндекс ID завершает регистрацию без пароля", async () => {
   const firstRender = render(
     <ThemeProvider theme={theme}>

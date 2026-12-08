@@ -1,15 +1,26 @@
 import {
+  BadGatewayException,
   BadRequestException,
   ConflictException,
   ForbiddenException,
+  Inject,
   Injectable,
   NotFoundException,
+  Optional,
 } from '@nestjs/common';
 import type { Prisma, ProviderWorkStatus } from '@prisma/client';
+import { createHash, randomBytes } from 'node:crypto';
 import { AuthService } from '../auth/auth.service';
+import { readPasswordResetConfig } from '../auth/mail/create-mail-sender';
+import { LogMailSender } from '../auth/mail/log-mail-sender';
+import { MAIL_SENDER, type MailSender } from '../auth/mail/mail-sender';
 import { assertActiveSelectableCity } from '../cities/city-validation';
 import { withWriteOperation } from '../common/idempotency/write-operation';
 import { PrismaService } from '../prisma/prisma.service';
+import {
+  buildClientRequestCreatedMail,
+  formatMailRequestTitle,
+} from '../provider-clients/client-mail-template';
 import {
   connectVerifiedCustomerWork,
   lockProviderClient,
@@ -24,6 +35,14 @@ type CreateInput = {
   operationId?: string;
 };
 const noteType = 'PROVIDER_INTERNAL_NOTE';
+const TERMINAL_REQUEST_STATUSES = [
+  'ACCEPTED',
+  'COMPLETED',
+  'CANCELLED',
+  'CLOSED',
+];
+const CLIENT_INVITATION_TTL_MS = 30 * 24 * 60 * 60_000;
+const CLIENT_MAIL_COOLDOWN_MS = 24 * 60 * 60_000;
 
 async function authorName(tx: Prisma.TransactionClient, actorId: string) {
   const actor = await tx.user.findUniqueOrThrow({
@@ -64,6 +83,9 @@ export class ProviderWorkService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly auth: AuthService,
+    @Optional()
+    @Inject(MAIL_SENDER)
+    private readonly mail: MailSender = new LogMailSender(),
   ) {}
 
   private async providerId(actorId: string) {
@@ -171,7 +193,13 @@ export class ProviderWorkService {
   ) {
     const row = await db.request.findFirst({
       where: { id, providerId, providerWorkStatus: { not: null } },
-      select: { status: true, providerWorkStatus: true },
+      select: {
+        status: true,
+        providerWorkStatus: true,
+        providerClientId: true,
+        customerEmail: true,
+        providerClient: { select: { email: true } },
+      },
     });
     if (!row) throw new NotFoundException('Приватная заявка не найдена');
     return row;
@@ -183,9 +211,7 @@ export class ProviderWorkService {
       await tx.$queryRaw`SELECT id FROM "Request" WHERE id = ${id}::uuid AND "providerId" = ${providerId}::uuid FOR UPDATE`;
       const row = await this.requirePrivateRequest(tx, providerId, id);
       if (row.providerWorkStatus !== status) {
-        if (
-          ['ACCEPTED', 'COMPLETED', 'CANCELLED', 'CLOSED'].includes(row.status)
-        ) {
+        if (TERMINAL_REQUEST_STATUSES.includes(row.status)) {
           throw new ConflictException('Работа по этой заявке завершена');
         }
         await tx.request.update({
@@ -213,7 +239,7 @@ export class ProviderWorkService {
 
   async history(actorId: string, id: string) {
     const providerId = await this.providerId(actorId);
-    await this.requirePrivateRequest(this.prisma, providerId, id);
+    const row = await this.requirePrivateRequest(this.prisma, providerId, id);
     const rows = await this.prisma.requestEvent.findMany({
       where: {
         requestId: id,
@@ -225,19 +251,158 @@ export class ProviderWorkService {
       orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
       select: { id: true, createdAt: true, payload: true },
     });
-    const events = rows.map((row) => {
-      const data = row.payload as {
+    const events = rows.map((item) => {
+      const data = item.payload as {
         status: ProviderWorkStatus;
         authorName: string;
       };
       return {
-        id: row.id,
-        createdAt: row.createdAt.toISOString(),
+        id: item.id,
+        createdAt: item.createdAt.toISOString(),
         status: data.status,
         authorName: data.authorName,
       };
     });
-    return { events };
+    const effectiveEmail =
+      row.providerClient?.email ??
+      row.customerEmail?.trim().toLowerCase() ??
+      null;
+    const canSend = Boolean(
+      row.providerClientId &&
+      effectiveEmail &&
+      !TERMINAL_REQUEST_STATUSES.includes(row.status),
+    );
+    const lastMail =
+      row.providerClientId && effectiveEmail
+        ? await this.prisma.providerClientMail.findFirst({
+            where: {
+              requestId: id,
+              email: effectiveEmail,
+              kind: 'REQUEST_CREATED',
+            },
+            orderBy: [{ sentAt: 'desc' }, { id: 'desc' }],
+            select: { sentAt: true },
+          })
+        : null;
+    return {
+      events,
+      clientMail: {
+        canSend,
+        email: effectiveEmail,
+        sentAt: lastMail ? lastMail.sentAt.toISOString() : null,
+        nextSendAt: lastMail
+          ? new Date(
+              lastMail.sentAt.getTime() + CLIENT_MAIL_COOLDOWN_MS,
+            ).toISOString()
+          : null,
+      },
+    };
+  }
+
+  async sendClientEmail(actorId: string, id: string) {
+    const providerId = await this.providerId(actorId);
+    const token = randomBytes(32).toString('base64url');
+    const tokenHash = createHash('sha256').update(token).digest('hex');
+    const now = new Date();
+    const expiresAt = new Date(now.getTime() + CLIENT_INVITATION_TTL_MS);
+
+    const prepared = await this.prisma.$transaction(async (tx) => {
+      await tx.$queryRaw`SELECT id FROM "Request" WHERE id = ${id}::uuid AND "providerId" = ${providerId}::uuid FOR UPDATE`;
+      const row = await tx.request.findFirst({
+        where: { id, providerId, providerWorkStatus: { not: null } },
+        select: {
+          id: true,
+          status: true,
+          providerClientId: true,
+          number: true,
+          message: true,
+          service: { select: { title: true } },
+          provider: { select: { name: true } },
+        },
+      });
+      if (!row) throw new NotFoundException('Приватная заявка не найдена');
+      if (TERMINAL_REQUEST_STATUSES.includes(row.status))
+        throw new ConflictException('Работа по этой заявке завершена');
+      if (!row.providerClientId)
+        throw new ConflictException('К заявке не привязан клиент');
+      const client = await lockProviderClient(
+        tx,
+        providerId,
+        row.providerClientId,
+      );
+      const last = await tx.providerClientMail.findFirst({
+        where: {
+          requestId: id,
+          email: client.email,
+          kind: 'REQUEST_CREATED',
+        },
+        orderBy: [{ sentAt: 'desc' }, { id: 'desc' }],
+        select: { sentAt: true },
+      });
+      if (
+        last &&
+        last.sentAt.getTime() + CLIENT_MAIL_COOLDOWN_MS > now.getTime()
+      ) {
+        throw new ConflictException(
+          'Письмо о создании заявки уже отправлено. Повторно можно отправить раз в сутки.',
+        );
+      }
+      const created = await tx.providerClientMail.create({
+        data: {
+          providerId,
+          providerClientId: client.id,
+          requestId: row.id,
+          kind: 'REQUEST_CREATED',
+          email: client.email,
+          tokenHash,
+          sentAt: now,
+          expiresAt,
+        },
+        select: { id: true },
+      });
+      return {
+        mailId: created.id,
+        email: client.email,
+        clientName: client.name,
+        providerName: row.provider?.name ?? 'Исполнитель',
+        requestTitle: formatMailRequestTitle({
+          number: row.number,
+          message: row.message,
+          service: row.service,
+        }),
+      };
+    });
+
+    const origin = readPasswordResetConfig().frontendUrl;
+    try {
+      await this.mail.send({
+        to: prepared.email,
+        ...buildClientRequestCreatedMail({
+          origin,
+          token,
+          providerName: prepared.providerName,
+          clientEmail: prepared.email,
+          clientName: prepared.clientName,
+          requestTitle: prepared.requestTitle,
+        }),
+      });
+    } catch {
+      await this.prisma.providerClientMail.deleteMany({
+        where: { id: prepared.mailId },
+      });
+      throw new BadGatewayException(
+        'Не удалось отправить письмо по почте. Попробуйте ещё раз.',
+      );
+    }
+
+    return {
+      email: prepared.email,
+      sentAt: now.toISOString(),
+      nextSendAt: new Date(
+        now.getTime() + CLIENT_MAIL_COOLDOWN_MS,
+      ).toISOString(),
+      expiresAt: expiresAt.toISOString(),
+    };
   }
 
   async listNotes(actorId: string, id: string) {

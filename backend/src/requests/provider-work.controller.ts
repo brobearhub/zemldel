@@ -70,6 +70,18 @@ export class ProviderWorkController {
     return this.work.history(this.auth.getUserIdFromRequest(request), id);
   }
 
+  @Post('pro/requests/:id/provider-work/client-email')
+  @Header('Cache-Control', 'private, no-store')
+  sendClientEmail(
+    @Req() request: Request,
+    @Param('id', ParseUUIDPipe) id: string,
+  ) {
+    return this.work.sendClientEmail(
+      this.auth.getUserIdFromRequest(request),
+      id,
+    );
+  }
+
   @Patch('pro/requests/:id/provider-work')
   setStatus(
     @Req() request: Request,

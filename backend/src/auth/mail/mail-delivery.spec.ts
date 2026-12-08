@@ -108,6 +108,32 @@ describe('mail delivery', () => {
     expect(options.abortSignal).toBeInstanceOf(AbortSignal);
   });
 
+  it('forwards optional HTML body through both SMTP and Postbox transports', async () => {
+    const htmlMail = { ...mail, html: '<p>Привет</p>' };
+    const sendMail = vi.fn().mockResolvedValue(undefined);
+    await new SmtpMailSender({ sendMail } as never, 'sender@example.org').send(
+      htmlMail,
+    );
+    expect(sendMail).toHaveBeenCalledWith({
+      from: 'sender@example.org',
+      to: 'user@example.org',
+      subject: 'Тест',
+      text: 'Привет',
+      html: '<p>Привет</p>',
+    });
+
+    const postboxSend = vi.fn().mockResolvedValue({ MessageId: 'id' });
+    await new PostboxMailSender(
+      { send: postboxSend } as unknown as SESv2Client,
+      'sender@example.org',
+    ).send(htmlMail);
+    const [command] = postboxSend.mock.calls[0] as [SendEmailCommand];
+    expect(command.input.Content?.Simple?.Body).toEqual({
+      Text: { Data: 'Привет', Charset: 'UTF-8' },
+      Html: { Data: '<p>Привет</p>', Charset: 'UTF-8' },
+    });
+  });
+
   it('fails at startup if Postbox credentials are incomplete', () => {
     vi.stubEnv('MAIL_TRANSPORT', 'postbox');
     vi.stubEnv('SMTP_FROM', 'sender@example.org');

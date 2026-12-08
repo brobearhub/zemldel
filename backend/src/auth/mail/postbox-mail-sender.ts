@@ -16,7 +16,12 @@ export class PostboxMailSender implements MailSender {
         Content: {
           Simple: {
             Subject: { Data: mail.subject, Charset: 'UTF-8' },
-            Body: { Text: { Data: mail.text, Charset: 'UTF-8' } },
+            Body: {
+              Text: { Data: mail.text, Charset: 'UTF-8' },
+              ...(mail.html
+                ? { Html: { Data: mail.html, Charset: 'UTF-8' } }
+                : {}),
+            },
           },
         },
       }),

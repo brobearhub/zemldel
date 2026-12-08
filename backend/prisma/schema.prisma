@@ -529,6 +529,7 @@ model AuthLoginTicket {
 
 model Provider {
   clients ProviderClient[]
+  clientMails ProviderClientMail[]
   landListings LandListing[]
   requestedPartnerships ProviderPartnership[] @relation("PartnershipRequester")
   receivedPartnerships ProviderPartnership[] @relation("PartnershipRecipient")
@@ -894,6 +895,11 @@ enum ProviderClientSource {
   CONTRACT
 }
 
+enum ProviderClientMailKind {
+  REGISTRATION
+  REQUEST_CREATED
+}
+
 model ProviderClient {
   id                  String               @id @default(uuid()) @db.Uuid
   providerId          String               @db.Uuid
@@ -908,16 +914,38 @@ model ProviderClient {
   provider            Provider             @relation(fields: [providerId], references: [id], onDelete: Cascade)
   customer            User?                @relation(fields: [customerUserId], references: [id], onDelete: SetNull)
   requests            Request[]
+  clientMails         ProviderClientMail[]
 
   @@unique([providerId, email])
   @@unique([providerId, customerUserId])
   @@index([email])
 }
 
+model ProviderClientMail {
+  id               String                 @id @default(uuid()) @db.Uuid
+  providerId       String                 @db.Uuid
+  providerClientId String                 @db.Uuid
+  requestId        String?                @db.Uuid
+  kind             ProviderClientMailKind
+  email            String
+  tokenHash        String                 @unique
+  sentAt           DateTime               @default(now())
+  expiresAt        DateTime
+  revokedAt        DateTime?
+
+  provider       Provider       @relation(fields: [providerId], references: [id], onDelete: Cascade)
+  providerClient ProviderClient @relation(fields: [providerClientId], references: [id], onDelete: Cascade)
+  request        Request?       @relation(fields: [requestId], references: [id], onDelete: SetNull)
+
+  @@index([providerClientId, kind, email, sentAt])
+  @@index([requestId, kind, email, sentAt])
+}
+
 model Request {
   providerClientId String? @db.Uuid
   providerWorkStatus ProviderWorkStatus?
   providerClient ProviderClient? @relation(fields: [providerClientId], references: [id], onDelete: SetNull)
+  clientMails ProviderClientMail[]
   passportRequests PassportAccessRequest[]
   passportGrants PassportAccessGrant[]
   id     String        @id @default(uuid()) @db.Uuid

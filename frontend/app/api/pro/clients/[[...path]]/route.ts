@@ -9,7 +9,7 @@ async function proxy(request: Request, { params }: Context) {
   if (
     (id && !/^[a-f0-9-]{36}$/i.test(id)) ||
     path.length > 2 ||
-    (action && !["invitation", "requests"].includes(action))
+    (action && !["invitation", "requests", "registration-email"].includes(action))
   ) {
     return NextResponse.json({ error: "Страница не найдена" }, { status: 404 });
   }

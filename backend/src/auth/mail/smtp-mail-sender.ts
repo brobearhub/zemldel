@@ -13,6 +13,7 @@ export class SmtpMailSender implements MailSender {
       to: mail.to,
       subject: mail.subject,
       text: mail.text,
+      ...(mail.html ? { html: mail.html } : {}),
     });
   }
 }

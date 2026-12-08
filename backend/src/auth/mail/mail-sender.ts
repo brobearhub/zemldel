@@ -2,6 +2,7 @@ export type OutboundMail = {
   readonly to: string;
   readonly subject: string;
   readonly text: string;
+  readonly html?: string;
 };
 
 /** Why: Strategy — SMTP в проде и лог в локальной среде взаимозаменяемы. */

@@ -30,7 +30,11 @@ import { resolvePostSignInPath } from "../signin/resolve-post-sign-in-path";
 import type { CitySuggestItemDto } from "@/entities/city";
 import { LocationField } from "@/features/select-city";
 import { Markdown } from "@/shared/ui/Markdown";
-import { acceptClientInvitation, useClientInvitation } from "@/features/client-invitation/use-client-invitation";
+import {
+  acceptClientInvitation,
+  resolveClientInvitationDestination,
+  useClientInvitation,
+} from "@/features/client-invitation/use-client-invitation";
 import { RegistrationEmailForm } from "@/features/registration/RegistrationEmailForm";
 import { clearRegistrationProgress, readRegistrationProgress, type RegistrationProgress } from "@/features/registration/registration-progress";
 import { OAuthButtons } from "@/features/oauth-sign-in";
@@ -625,8 +629,10 @@ function SignUpPageContent() {
 
       if (invitation.path) {
         try {
-          await acceptClientInvitation(invitation.path);
-          nextPath = REQUESTS_PROFILE_URL;
+          const accepted = await acceptClientInvitation(invitation.path);
+          nextPath = resolveClientInvitationDestination(
+            accepted?.requestId ?? invitation.preview?.requestId,
+          );
         } catch {
           // The account exists. The invitation screen can show an expired link or retry the connection.
           nextPath = invitation.path;

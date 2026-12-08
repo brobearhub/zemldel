@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, type FormEvent } from "react";
+import { useEffect, useState, type FormEvent } from "react";
 import Link from "next/link";
 import {
   Alert,
@@ -26,6 +26,12 @@ import { useVisibleRefresh } from "@/shared/lib/use-visible-refresh";
 type Entry = { id: string; authorName: string | null; createdAt: string };
 type Note = Entry & { text: string };
 type WorkEvent = Entry & { status: RequestProviderWorkStatus };
+type ClientMailState = {
+  canSend: boolean;
+  email: string | null;
+  sentAt: string | null;
+  nextSendAt: string | null;
+};
 
 export function PrivateWorkPanel({
   request,
@@ -41,6 +47,9 @@ export function PrivateWorkPanel({
   );
   const [notes, setNotes] = useState<Note[]>([]);
   const [events, setEvents] = useState<WorkEvent[]>([]);
+  const [clientMail, setClientMail] = useState<ClientMailState | null>(null);
+  const [mailNotice, setMailNotice] = useState("");
+  const [now, setNow] = useState(() => Date.now());
   const [readError, setReadError] = useState("");
   const [writeError, setWriteError] = useState("");
   const [text, setText] = useState("");
@@ -53,6 +62,19 @@ export function PrivateWorkPanel({
   const terminal = ["ACCEPTED", "COMPLETED", "CANCELLED", "CLOSED"].includes(
     request.status,
   );
+  const mailCooldownMs = clientMail?.nextSendAt
+    ? Date.parse(clientMail.nextSendAt) - now
+    : 0;
+  const mailCooldownActive = mailCooldownMs > 0;
+  const canShowClientEmailButton =
+    !terminal && (clientMail ? clientMail.canSend : Boolean(request.providerClientId));
+  useEffect(() => {
+    if (!clientMail?.nextSendAt) return;
+    const delay = Date.parse(clientMail.nextSendAt) - Date.now();
+    if (delay <= 0 || delay > 2_147_483_647) return;
+    const timer = window.setTimeout(() => setNow(Date.now()), delay);
+    return () => window.clearTimeout(timer);
+  }, [clientMail?.nextSendAt]);
   const refresh = useVisibleRefresh({
     requestId: request.id,
     scope: `${base}:${status}`,
@@ -72,6 +94,7 @@ export function PrivateWorkPanel({
         );
         if (signal.aborted) return;
         setEvents(history.events);
+        setClientMail(history.clientMail ?? null);
         setNotes(entries);
         setReadError("");
       } catch {
@@ -92,6 +115,35 @@ export function PrivateWorkPanel({
     } catch (cause) {
       setWriteError(
         cause instanceof Error ? cause.message : "Не удалось изменить статус",
+      );
+    } finally {
+      setBusy(false);
+    }
+  }
+  async function sendClientEmail() {
+    if (busy || mailCooldownActive || !canShowClientEmailButton) return;
+    setBusy(true);
+    setWriteError("");
+    setMailNotice("");
+    try {
+      const result = await writeClientData<{
+        email: string;
+        sentAt: string;
+        nextSendAt: string;
+      }>(`${base}/provider-work/client-email`, "POST");
+      setNow(Date.now());
+      setClientMail((current) => ({
+        canSend: current?.canSend ?? true,
+        email: result.email,
+        sentAt: result.sentAt,
+        nextSendAt: result.nextSendAt,
+      }));
+      setMailNotice(`Письмо о создании заявки отправлено на ${result.email}`);
+    } catch (cause) {
+      setWriteError(
+        cause instanceof Error
+          ? cause.message
+          : "Не удалось отправить письмо клиенту",
       );
     } finally {
       setBusy(false);
@@ -185,7 +237,25 @@ export function PrivateWorkPanel({
                 Отметить работу выполненной
               </Button>
             )}
+            {canShowClientEmailButton && (
+              <Button
+                size="small"
+                variant="outlined"
+                disabled={busy || mailCooldownActive}
+                onClick={() => void sendClientEmail()}
+              >
+                Послать клиенту письмо о создании заявки
+              </Button>
+            )}
           </Stack>
+        )}
+        {mailNotice && <Alert severity="success">{mailNotice}</Alert>}
+        {!terminal && clientMail?.sentAt && (
+          <Typography variant="body2" color="text.secondary">
+            {mailCooldownActive && clientMail.nextSendAt
+              ? `Письмо о создании заявки отправлено ${formatRequestDate(clientMail.sentAt)}. Повторно можно отправить после ${formatRequestDate(clientMail.nextSendAt)}.`
+              : `Последнее письмо о создании заявки отправлено ${formatRequestDate(clientMail.sentAt)}.`}
+          </Typography>
         )}
         {events.length > 0 && (
           <Stack spacing={0.5}>
