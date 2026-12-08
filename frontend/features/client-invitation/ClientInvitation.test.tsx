@@ -67,3 +67,17 @@ it("открывает автоматически подключённые за�
   expect(screen.queryByRole("link", { name: "Открыть мои заявки" })).not.toBeInTheDocument();
   expect(api).toHaveBeenCalledTimes(1);
 });
+
+it("перенаправляет на конкретную заявку при наличии requestId", async () => {
+  auth.status = "authenticated";
+  auth.data = { user: { accountKind: "CUSTOMER", email } };
+  api.mockImplementation(async (_url: string, init?: RequestInit) => Response.json(
+    init?.method === "POST"
+      ? { clientId: "client", requestId: "req-42" }
+      : { providerName: "Бюро", email, accepted: false, requestId: "req-42", requestTitle: "№42 · Межевание" },
+  ));
+  render(<ClientInvitation path={path} />);
+  expect(await screen.findByText("Заявка: №42 · Межевание")).toBeVisible();
+  fireEvent.click(screen.getByRole("button", { name: "Подключиться к исполнителю" }));
+  await waitFor(() => expect(router.replace).toHaveBeenCalledWith("/profile/requests/req-42"));
+});

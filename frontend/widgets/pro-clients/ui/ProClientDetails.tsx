@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
@@ -47,9 +47,22 @@ export function ProClientDetails({
   const [busy, setBusy] = useState(false);
   const [copied, setCopied] = useState(false);
   const [error, setError] = useState("");
+  const [mailNotice, setMailNotice] = useState("");
+  const [now, setNow] = useState(() => Date.now());
   const status = client.status;
   const detailPath = `/api/pro/clients/${client.id}`;
   const endpoint = detailPath + "/invitation";
+  const registrationCooldownMs = client.registrationEmailNextAt
+    ? Date.parse(client.registrationEmailNextAt) - now
+    : 0;
+  const registrationCooldownActive = registrationCooldownMs > 0;
+  useEffect(() => {
+    if (!client.registrationEmailNextAt) return;
+    const delay = Date.parse(client.registrationEmailNextAt) - Date.now();
+    if (delay <= 0 || delay > 2_147_483_647) return;
+    const timer = window.setTimeout(() => setNow(Date.now()), delay);
+    return () => window.clearTimeout(timer);
+  }, [client.registrationEmailNextAt]);
   const refresh = useVisibleRefresh({
     scope: client.id,
     paused: busy,
@@ -166,6 +179,36 @@ export function ProClientDetails({
     }
   }
 
+  async function sendRegistrationEmail() {
+    if (busy || registrationCooldownActive || status === "CONNECTED") return;
+    setBusy(true);
+    setError("");
+    setMailNotice("");
+    try {
+      const result = await writeClientData<{
+        sentAt: string;
+        nextSendAt: string;
+        expiresAt: string;
+      }>(`${detailPath}/registration-email`, "POST");
+      setNow(Date.now());
+      setClient((current) => ({
+        ...current,
+        registrationEmailSentAt: result.sentAt,
+        registrationEmailNextAt: result.nextSendAt,
+      }));
+      setMailNotice(`Письмо о регистрации отправлено на ${client.email}`);
+      router.refresh();
+    } catch (cause) {
+      setError(
+        cause instanceof Error
+          ? cause.message
+          : "Не удалось отправить письмо о регистрации",
+      );
+    } finally {
+      setBusy(false);
+    }
+  }
+
   return (
     <Stack spacing={2.5}>
       <Typography component={Link} href="/pro/clients" variant="body2">
@@ -212,6 +255,15 @@ export function ProClientDetails({
         {status !== "CONNECTED" && (
           <Button
             variant="outlined"
+            disabled={busy || registrationCooldownActive}
+            onClick={() => void sendRegistrationEmail()}
+          >
+            Послать клиенту письмо о регистрации
+          </Button>
+        )}
+        {status !== "CONNECTED" && (
+          <Button
+            variant="outlined"
             disabled={busy}
             onClick={() => void changeInvitation()}
           >
@@ -240,6 +292,14 @@ export function ProClientDetails({
         >
           Не удалось обновить карточку клиента.
         </Alert>
+      )}
+      {mailNotice && <Alert severity="success">{mailNotice}</Alert>}
+      {status !== "CONNECTED" && client.registrationEmailSentAt && (
+        <Typography variant="body2" color="text.secondary">
+          {registrationCooldownActive && client.registrationEmailNextAt
+            ? `Письмо о регистрации отправлено ${formatRequestDate(client.registrationEmailSentAt)}. Повторно можно отправить после ${formatRequestDate(client.registrationEmailNextAt)}.`
+            : `Последнее письмо о регистрации отправлено ${formatRequestDate(client.registrationEmailSentAt)}.`}
+        </Typography>
       )}
       {error && <Alert severity="error">{error}</Alert>}
       {showInvitation && invitation && (

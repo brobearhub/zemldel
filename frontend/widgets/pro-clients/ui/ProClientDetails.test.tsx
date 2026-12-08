@@ -139,8 +139,42 @@ it("offers work on connected accounts without creating new invitations", async (
     "/pro/requests/new?clientId=client",
   );
   expect(
-    screen.queryByRole("button", { name: /Пригласить|ссылку|приглашение/i }),
+    screen.queryByRole("button", { name: /Пригласить|ссылку|приглашение|письмо о регистрации/i }),
   ).not.toBeInTheDocument();
+});
+
+it("sends registration email once per 24h and disables the button during cooldown", async () => {
+  const user = userEvent.setup();
+  const sentAt = new Date().toISOString();
+  const nextSendAt = new Date(Date.now() + 24 * 60 * 60_000).toISOString();
+  vi.mocked(writeClientData).mockImplementationOnce(async () => {
+    server = {
+      ...client,
+      registrationEmailSentAt: sentAt,
+      registrationEmailNextAt: nextSendAt,
+    };
+    return {
+      sentAt,
+      nextSendAt,
+      expiresAt: new Date(Date.now() + 30 * 24 * 60 * 60_000).toISOString(),
+    };
+  });
+  render(<ProClientDetails client={client} />);
+  const button = screen.getByRole("button", {
+    name: "Послать клиенту письмо о регистрации",
+  });
+  await waitFor(() => expect(teamApi).toHaveBeenCalled());
+  expect(button).toBeEnabled();
+  await user.click(button);
+  expect(writeClientData).toHaveBeenCalledWith(
+    "/api/pro/clients/client/registration-email",
+    "POST",
+  );
+  expect(
+    await screen.findByText(`Письмо о регистрации отправлено на ${client.email}`),
+  ).toBeVisible();
+  expect(button).toBeDisabled();
+  expect(screen.getByText(/Повторно можно отправить после/)).toBeVisible();
 });
 
 it("keeps links hidden during a failed refresh and restores a still-current link after retry", async () => {

@@ -8,6 +8,8 @@ import { PrismaPg } from '@prisma/adapter-pg';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { defer, lastValueFrom } from 'rxjs';
 import {
+  BadGatewayException,
+  ConflictException,
   type ExecutionContext,
   ForbiddenException,
   GoneException,
@@ -525,6 +527,111 @@ describe.skipIf(!local)(
         status: 'CONTACT',
         ordersCount: 0,
       });
+    });
+
+    it('sends branded registration email once per 24h, rolls back on mail failure, and handles email edit & invite acceptance', async () => {
+      const { org } = await provider();
+      const send = vi.fn().mockResolvedValue(undefined);
+      const mailedClients = new ProviderClientsService(
+        db as PrismaService,
+        new AuthService(db as PrismaService, {} as never),
+        { send },
+      );
+      const oldEmail = email();
+      const card = await mailedClients.create(org.id, {
+        email: oldEmail,
+        name: 'Мария',
+      });
+      const manualToken = await issue(org.id, card.id);
+
+      send.mockRejectedValueOnce(new Error('SMTP down'));
+      await expect(
+        mailedClients.sendRegistrationEmail(org.id, card.id),
+      ).rejects.toThrow(BadGatewayException);
+      expect(await mailedClients.detail(org.id, card.id)).toMatchObject({
+        registrationEmailSentAt: null,
+        registrationEmailNextAt: null,
+      });
+
+      const sent = await mailedClients.sendRegistrationEmail(org.id, card.id);
+      expect(sent.sentAt).toBeInstanceOf(Date);
+      expect(sent.nextSendAt.getTime() - sent.sentAt.getTime()).toBe(
+        24 * 60 * 60_000,
+      );
+      expect(sent.expiresAt.getTime() - sent.sentAt.getTime()).toBe(
+        30 * 24 * 60 * 60_000,
+      );
+      expect(send).toHaveBeenCalledTimes(2);
+      const outbound = send.mock.calls[1][0] as {
+        to: string;
+        subject: string;
+        text: string;
+        html?: string;
+      };
+      expect(outbound.to).toBe(oldEmail);
+      expect(outbound.html).toContain('/zemledel-email-logo.png');
+      expect(outbound.html).toContain('Команда Земледел');
+      const tokenMatch = /\/client-invitations\/([A-Za-z0-9_-]{43})/.exec(
+        outbound.text,
+      );
+      expect(tokenMatch).not.toBeNull();
+      const mailToken = tokenMatch![1];
+
+      expect(await mailedClients.preview(manualToken)).toMatchObject({
+        email: oldEmail,
+        accepted: false,
+      });
+      expect(await mailedClients.preview(mailToken)).toMatchObject({
+        email: oldEmail,
+        accepted: false,
+      });
+
+      await expect(
+        mailedClients.sendRegistrationEmail(org.id, card.id),
+      ).rejects.toThrow(ConflictException);
+
+      const newEmail = email();
+      await mailedClients.edit(org.id, card.id, { email: newEmail });
+      await expect(mailedClients.preview(mailToken)).rejects.toThrow(
+        GoneException,
+      );
+
+      const sentNew = await mailedClients.sendRegistrationEmail(
+        org.id,
+        card.id,
+      );
+      expect(sentNew.sentAt).toBeInstanceOf(Date);
+      const newOutbound = send.mock.calls[2][0] as { text: string };
+      const newToken = /\/client-invitations\/([A-Za-z0-9_-]{43})/.exec(
+        newOutbound.text,
+      )![1];
+
+      // Switching back to the previous email preserves its 24h cooldown.
+      await mailedClients.edit(org.id, card.id, { email: oldEmail });
+      await expect(
+        mailedClients.sendRegistrationEmail(org.id, card.id),
+      ).rejects.toThrow(ConflictException);
+      await mailedClients.edit(org.id, card.id, { email: newEmail });
+      // Re-issue for newEmail since edit revoked previous token; test accept with a fresh token after edit back.
+      await expect(mailedClients.preview(newToken)).rejects.toThrow(
+        GoneException,
+      );
+
+      const recipient = await customer(newEmail);
+      await db.user.update({
+        where: { id: recipient.id },
+        data: { accountKind: 'CUSTOMER' },
+      });
+      await db.providerClientMail.updateMany({
+        where: { providerClientId: card.id, email: newEmail },
+        data: { revokedAt: null },
+      });
+      expect(await mailedClients.accept(recipient.id, newToken)).toMatchObject({
+        clientId: card.id,
+      });
+      await expect(
+        mailedClients.sendRegistrationEmail(org.id, card.id),
+      ).rejects.toThrow('Клиент уже подключён');
     });
   },
 );

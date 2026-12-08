@@ -2,7 +2,9 @@ import 'dotenv/config';
 import { execFileSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import {
+  BadGatewayException,
   BadRequestException,
+  ConflictException,
   ForbiddenException,
   NotFoundException,
 } from '@nestjs/common';
@@ -421,5 +423,107 @@ describe.skipIf(!local)('private client work on isolated PostgreSQL', () => {
     } finally {
       getActor.mockRestore();
     }
+  });
+
+  it('sends request-created email for both unconnected and connected clients once per 24h per request and resolves requestId on accept', async () => {
+    const company = await provider();
+    const send = vi.fn().mockResolvedValue(undefined);
+    const auth = new AuthService(db as PrismaService, {} as never);
+    const mailedWork = new ProviderWorkService(db as PrismaService, auth, {
+      send,
+    });
+    const clientEmail = randomUUID() + '@example.test';
+    const card = await clients.create(company.id, {
+      email: clientEmail,
+      name: 'Алексей',
+    });
+    const req1 = await mailedWork.create(company.owner, card.id, {
+      message: 'Межевание участка №1',
+    });
+    const req2 = await mailedWork.create(company.owner, card.id, {
+      message: 'Вынос границ участка №2',
+    });
+
+    expect(await mailedWork.history(company.owner, req1.id)).toMatchObject({
+      clientMail: {
+        canSend: true,
+        email: clientEmail,
+        sentAt: null,
+        nextSendAt: null,
+      },
+    });
+
+    send.mockRejectedValueOnce(new Error('SMTP down'));
+    await expect(
+      mailedWork.sendClientEmail(company.owner, req1.id),
+    ).rejects.toThrow(BadGatewayException);
+
+    const sent1 = await mailedWork.sendClientEmail(company.owner, req1.id);
+    expect(sent1.email).toBe(clientEmail);
+    expect(Date.parse(sent1.expiresAt) - Date.parse(sent1.sentAt)).toBe(
+      30 * 24 * 60 * 60_000,
+    );
+    const mail1 = send.mock.calls[1][0] as {
+      text: string;
+      html?: string;
+    };
+    expect(mail1.html).toContain('/zemledel-email-logo.png');
+    expect(mail1.html).toContain('Команда Земледел');
+    expect(mail1.html).toContain('Межевание участка №1');
+    const token1 = /\/client-invitations\/([A-Za-z0-9_-]{43})/.exec(
+      mail1.text,
+    )![1];
+
+    await expect(
+      mailedWork.sendClientEmail(company.owner, req1.id),
+    ).rejects.toThrow(ConflictException);
+
+    // Different request for the same client can still send once per 24h.
+    const sent2 = await mailedWork.sendClientEmail(company.owner, req2.id);
+    expect(sent2.email).toBe(clientEmail);
+
+    expect(await clients.preview(token1)).toMatchObject({
+      email: clientEmail,
+      accepted: false,
+      requestId: req1.id,
+      requestTitle: 'Межевание участка №1',
+    });
+
+    const customer = await db.user.create({
+      data: {
+        email: clientEmail,
+        emailVerified: new Date(),
+        accountKind: 'CUSTOMER',
+      },
+    });
+    expect(await clients.accept(customer.id, token1)).toMatchObject({
+      clientId: card.id,
+      requestId: req1.id,
+    });
+
+    // Connected client can also receive request-created email for a new request.
+    const req3 = await mailedWork.create(company.owner, card.id, {
+      message: 'Дополнительное согласование',
+    });
+    const sent3 = await mailedWork.sendClientEmail(company.owner, req3.id);
+    expect(sent3.email).toBe(clientEmail);
+    const token3 = /\/client-invitations\/([A-Za-z0-9_-]{43})/.exec(
+      (send.mock.calls[3][0] as { text: string }).text,
+    )![1];
+    expect(await clients.accept(customer.id, token3)).toMatchObject({
+      clientId: card.id,
+      requestId: req3.id,
+    });
+
+    await db.request.update({
+      where: { id: req3.id },
+      data: { status: 'COMPLETED' },
+    });
+    expect(await mailedWork.history(company.owner, req3.id)).toMatchObject({
+      clientMail: { canSend: false },
+    });
+    await expect(
+      mailedWork.sendClientEmail(company.owner, req3.id),
+    ).rejects.toThrow(ConflictException);
   });
 });

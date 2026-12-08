@@ -36,5 +36,7 @@ export type ClientRequest = {
 export type ProviderClientDetail = ProviderClient & {
   invitationVersion: string | null;
   invitationExpiresAt: string | null;
+  registrationEmailSentAt?: string | null;
+  registrationEmailNextAt?: string | null;
   requests: ClientRequest[];
 };

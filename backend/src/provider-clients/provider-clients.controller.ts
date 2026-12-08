@@ -103,6 +103,15 @@ export class ProviderClientsController {
     return this.clients.issue(await this.provider(req), id);
   }
 
+  @Post(':id/registration-email')
+  @Header('Cache-Control', 'private, no-store')
+  async sendRegistrationEmail(
+    @Req() req: Request,
+    @Param('id', ParseUUIDPipe) id: string,
+  ) {
+    return this.clients.sendRegistrationEmail(await this.provider(req), id);
+  }
+
   @Delete(':id/invitation')
   async revoke(@Req() req: Request, @Param('id', ParseUUIDPipe) id: string) {
     return this.clients.revoke(await this.provider(req), id);
@@ -125,11 +134,9 @@ export class ClientInvitationsController {
 
   @Post(':token/accept')
   async accept(@Req() req: RequestWithChanges, @Param('token') token: string) {
-    const { clientId, changedRequestIds } = await this.clients.accept(
-      this.auth.getUserIdFromRequest(req),
-      token,
-    );
+    const { clientId, changedRequestIds, requestId } =
+      await this.clients.accept(this.auth.getUserIdFromRequest(req), token);
     req.changedRequestIds = changedRequestIds;
-    return { clientId };
+    return requestId ? { clientId, requestId } : { clientId };
   }
 }

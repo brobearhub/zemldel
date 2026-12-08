@@ -5,8 +5,11 @@ import { signOut, useSession } from "next-auth/react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Alert, Button, CircularProgress, Container, Paper, Stack, Typography } from "@mui/material";
-import { REQUESTS_PROFILE_URL } from "@/entities/request/pending-request";
-import { acceptClientInvitation, useClientInvitation } from "./use-client-invitation";
+import {
+  acceptClientInvitation,
+  resolveClientInvitationDestination,
+  useClientInvitation,
+} from "./use-client-invitation";
 
 export function ClientInvitation({ path }: { path: string }) {
   const { preview, loading, error } = useClientInvitation(path);
@@ -19,17 +22,20 @@ export function ClientInvitation({ path }: { path: string }) {
   const recipient = session?.user.accountKind === "CUSTOMER" &&
     session.user.email?.trim().toLowerCase() === preview?.email.toLowerCase();
   const connected = status === "authenticated" && recipient && preview?.accepted;
+  const destination = resolveClientInvitationDestination(preview?.requestId);
 
   useEffect(() => {
-    if (connected) router.replace(REQUESTS_PROFILE_URL);
-  }, [connected, router]);
+    if (connected) router.replace(destination);
+  }, [connected, destination, router]);
 
   async function connect() {
     setBusy(true);
     setFailure("");
     try {
-      await acceptClientInvitation(path);
-      router.replace(REQUESTS_PROFILE_URL);
+      const accepted = await acceptClientInvitation(path);
+      router.replace(
+        resolveClientInvitationDestination(accepted?.requestId ?? preview?.requestId),
+      );
       router.refresh();
     } catch (err) {
       setFailure(err instanceof Error ? err.message : "Не удалось подключиться");
@@ -48,6 +54,11 @@ export function ClientInvitation({ path }: { path: string }) {
           {error ? <Alert severity="warning">{error}</Alert> : null}
           {preview && status !== "loading" ? <>
             <Typography variant="h5">{preview.providerName}</Typography>
+            {preview.requestTitle ? (
+              <Typography variant="body1" sx={{ fontWeight: 600, overflowWrap: "anywhere" }}>
+                Заявка: {preview.requestTitle}
+              </Typography>
+            ) : null}
             {status === "unauthenticated" ? <>
               <Typography sx={{ overflowWrap: "anywhere" }}>
                 Чтобы принять приглашение, зарегистрируйтесь как клиент и подтвердите почту {preview.email}.
