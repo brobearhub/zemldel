@@ -49,8 +49,13 @@ afterEach(() => {
 });
 
 describe("dark palette selection", () => {
-  it("uses Lavender Graphite in dark mode on the first visit", () => {
+  it("uses Lavender Graphite in dark mode on the first visit", async () => {
+    const user = userEvent.setup();
     mount();
+    expect(screen.getByTestId("palette")).toHaveTextContent(
+      "light/light/lavender-graphite/#a0b4a0",
+    );
+    await user.click(screen.getByRole("button", { name: "Переключить режим" }));
     expect(screen.getByTestId("palette")).toHaveTextContent(
       "dark/dark/lavender-graphite/#bea9df",
     );
@@ -163,6 +168,7 @@ describe("dark palette selection", () => {
     });
     const user = userEvent.setup();
     mount();
+    await user.click(screen.getByRole("button", { name: "Переключить режим" }));
     await user.click(screen.getByRole("combobox", { name: "Тёмная палитра" }));
     await user.click(screen.getByRole("option", { name: "Серебряный графит" }));
     expect(screen.getByTestId("palette")).toHaveTextContent(

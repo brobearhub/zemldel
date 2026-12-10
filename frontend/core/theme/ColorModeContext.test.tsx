@@ -36,21 +36,21 @@ describe("ColorModeProvider", () => {
     vi.unstubAllGlobals();
   });
 
-  it("starts in dark mode", () => {
+  it("starts in light mode", () => {
     render(
       <ColorModeProvider>
         <ModeProbe />
       </ColorModeProvider>,
     );
 
-    expect(screen.getByText("dark")).toBeInTheDocument();
+    expect(screen.getByText("light")).toBeInTheDocument();
   });
 
-  it("stays dark when the system prefers light and nothing is stored", () => {
+  it("stays light when the system prefers dark and nothing is stored", () => {
     vi.stubGlobal(
       "matchMedia",
       vi.fn().mockImplementation((query: string) => ({
-        matches: false,
+        matches: true,
         media: query,
         onchange: null,
         addListener: () => {},
@@ -67,11 +67,11 @@ describe("ColorModeProvider", () => {
       </ColorModeProvider>,
     );
 
-    expect(screen.getByText("dark")).toBeInTheDocument();
+    expect(screen.getByText("light")).toBeInTheDocument();
   });
 
-  it("restores light mode from localStorage", async () => {
-    window.localStorage.setItem(COLOR_MODE_STORAGE_KEY, "light");
+  it("restores dark mode from localStorage", async () => {
+    window.localStorage.setItem(COLOR_MODE_STORAGE_KEY, "dark");
 
     render(
       <ColorModeProvider>
@@ -79,7 +79,7 @@ describe("ColorModeProvider", () => {
       </ColorModeProvider>,
     );
 
-    expect(await screen.findByText("light")).toBeInTheDocument();
+    expect(await screen.findByText("dark")).toBeInTheDocument();
   });
 
   it("в системном режиме отслеживает изменения темы устройства", () => {
@@ -109,8 +109,14 @@ describe("ColorModeProvider", () => {
       </ColorModeProvider>,
     );
 
-    const toggle = screen.getByRole("button", { name: "Включить светлую тему" });
-    await user.click(toggle);
+    const toDarkToggle = screen.getByRole("button", { name: "Включить тёмную тему" });
+    await user.click(toDarkToggle);
+
+    const toLightToggle = screen.getByRole("button", { name: "Включить светлую тему" });
+    expect(toLightToggle).toBeInTheDocument();
+    expect(window.localStorage.getItem(COLOR_MODE_STORAGE_KEY)).toBe("dark");
+
+    await user.click(toLightToggle);
 
     expect(screen.getByRole("button", { name: "Включить тёмную тему" })).toBeInTheDocument();
     expect(window.localStorage.getItem(COLOR_MODE_STORAGE_KEY)).toBe("light");
