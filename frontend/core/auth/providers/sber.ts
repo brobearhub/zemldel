@@ -2,6 +2,7 @@ import "server-only";
 
 import type { OAuthConfig } from "next-auth/providers/oauth";
 import {
+  checkAndWarnClientCertificateExpiry,
   decodePemFromEnv,
   generateSberRqUid,
   getSberHttpsAgent,
@@ -163,6 +164,9 @@ export const sberOAuthAdapter: OAuthProviderAdapter = {
   createNextAuthProvider(): OAuthConfig<SberProfile> {
     const config = readSberConfig();
     const { clientId, clientSecret, certPem, keyPem, extraCaPem } = config;
+    if (certPem) {
+      checkAndWarnClientCertificateExpiry(certPem);
+    }
 
     return {
       id: "sber",

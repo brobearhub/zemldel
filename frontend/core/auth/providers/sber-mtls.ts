@@ -1,15 +1,26 @@
 import "server-only";
 
-import { createHash, randomUUID } from "node:crypto";
+import { createHash, randomUUID, X509Certificate } from "node:crypto";
 import fs from "node:fs";
 import https from "node:https";
 import tls from "node:tls";
+import { RUSSIAN_TRUSTED_CA_PEMS } from "./russian-trusted-ca";
 
 const SYSTEM_CA_BUNDLE_PATH = "/etc/ssl/certs/ca-certificates.crt";
 const DEFAULT_SBER_TIMEOUT_MS = 15_000;
 const MAX_SBER_RESPONSE_BYTES = 256 * 1024;
+const CLIENT_CERT_EXPIRY_WARNING_DAYS = 30;
+const MS_PER_DAY = 86_400_000;
+const EXPIRY_LOG_COOLDOWN_MS = 12 * 60 * 60_000;
 
 const agentCache = new Map<string, https.Agent>();
+const certExpiryCache = new Map<string, { expiresAtMs: number | null; lastWarnedAt: number }>();
+
+export type ClientCertificateExpiryInfo = {
+  readonly status: "valid" | "expiring_soon" | "expired";
+  readonly validTo: string;
+  readonly daysRemaining: number;
+};
 
 export type SberMtlsAgentParams = {
   readonly certPem: string;
@@ -61,9 +72,9 @@ export function generateSberRqUid(): string {
  * Собирает список доверенных корневых сертификатов, включая системные и УЦ Минцифры.
  */
 export function buildSberTrustedCaList(extraCaPem: string | null): string[] {
-  const certs = new Set<string>();
+  const certs = new Set<string>(RUSSIAN_TRUSTED_CA_PEMS);
   const tlsWithCa = tls as typeof tls & {
-    getCACertificates?: (type?: "default" | "system" | "bundled") => readonly string[];
+    getCACertificates?: (type?: "default" | "system" | "bundled" | "extra") => readonly string[];
   };
 
   const defaultCerts =
@@ -78,14 +89,23 @@ export function buildSberTrustedCaList(extraCaPem: string | null): string[] {
     for (const cert of tlsWithCa.getCACertificates("system")) {
       if (cert) certs.add(cert);
     }
+    try {
+      for (const cert of tlsWithCa.getCACertificates("extra")) {
+        if (cert) certs.add(cert);
+      }
+    } catch {
+      // Старые версии Node могут не поддерживать тип "extra".
+    }
   }
 
-  if (fs.existsSync(SYSTEM_CA_BUNDLE_PATH)) {
+  const extraBundlePaths = [SYSTEM_CA_BUNDLE_PATH, process.env.NODE_EXTRA_CA_CERTS?.trim()];
+  for (const bundlePath of extraBundlePaths) {
+    if (!bundlePath || !fs.existsSync(bundlePath)) continue;
     try {
-      const bundle = fs.readFileSync(SYSTEM_CA_BUNDLE_PATH, "utf8").trim();
+      const bundle = fs.readFileSync(bundlePath, "utf8").trim();
       if (bundle) certs.add(bundle);
     } catch {
-      // Системный бандл необязателен, если сертификаты уже загружены через Node/SBER_CA_CERT_BASE64.
+      // Системный бандл необязателен, если сертификаты уже встроены или переданы через SBER_CA_CERT_BASE64.
     }
   }
 
@@ -96,10 +116,92 @@ export function buildSberTrustedCaList(extraCaPem: string | null): string[] {
   return Array.from(certs);
 }
 
+function evaluateExpiryTimestamp(
+  expiresAtMs: number,
+  nowMs: number,
+): ClientCertificateExpiryInfo {
+  const msRemaining = expiresAtMs - nowMs;
+  const daysRemaining = Math.ceil(msRemaining / MS_PER_DAY);
+  let status: ClientCertificateExpiryInfo["status"] = "valid";
+  if (msRemaining <= 0) {
+    status = "expired";
+  } else if (msRemaining <= CLIENT_CERT_EXPIRY_WARNING_DAYS * MS_PER_DAY) {
+    status = "expiring_soon";
+  }
+
+  return {
+    status,
+    validTo: new Date(expiresAtMs).toISOString(),
+    daysRemaining,
+  };
+}
+
+function parseCertificateExpiresAtMs(certPem: string): number | null {
+  try {
+    const cert = new X509Certificate(certPem);
+    const expiresAtMs = Date.parse(cert.validTo);
+    return Number.isFinite(expiresAtMs) ? expiresAtMs : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Проверяет срок действия X.509-сертификата клиента; возвращает null для нераспознанного PEM.
+ */
+export function inspectClientCertificateExpiry(
+  certPem: string,
+  nowMs = Date.now(),
+): ClientCertificateExpiryInfo | null {
+  const expiresAtMs = parseCertificateExpiresAtMs(certPem);
+  if (expiresAtMs === null) return null;
+  return evaluateExpiryTimestamp(expiresAtMs, nowMs);
+}
+
+/**
+ * Логирует предупреждение (раз в 12 часов), если клиентский сертификат Сбер ID истёк или истекает в течение 30 дней.
+ */
+export function checkAndWarnClientCertificateExpiry(certPem: string): void {
+  const cacheKey = createHash("sha256").update(certPem).digest("hex");
+  let entry = certExpiryCache.get(cacheKey);
+  if (!entry) {
+    entry = {
+      expiresAtMs: parseCertificateExpiresAtMs(certPem),
+      lastWarnedAt: 0,
+    };
+    certExpiryCache.set(cacheKey, entry);
+  }
+
+  if (entry.expiresAtMs === null) return;
+
+  const nowMs = Date.now();
+  const info = evaluateExpiryTimestamp(entry.expiresAtMs, nowMs);
+  if (info.status === "valid") return;
+  if (entry.lastWarnedAt > 0 && nowMs - entry.lastWarnedAt < EXPIRY_LOG_COOLDOWN_MS) {
+    return;
+  }
+
+  entry.lastWarnedAt = nowMs;
+  if (info.status === "expired") {
+    console.error(
+      "[sber-oauth] Client mTLS certificate has EXPIRED — reissue .p12 in id.sber.ru and update SBER_CLIENT_CERT_BASE64 / SBER_CLIENT_KEY_BASE64",
+      { validTo: info.validTo, daysRemaining: info.daysRemaining },
+    );
+    return;
+  }
+
+  console.warn(
+    "[sber-oauth] Client mTLS certificate expires soon — reissue .p12 in id.sber.ru and update SBER_CLIENT_CERT_BASE64 / SBER_CLIENT_KEY_BASE64",
+    { validTo: info.validTo, daysRemaining: info.daysRemaining },
+  );
+}
+
 /**
  * Возвращает кэшированный mTLS https.Agent для заданной пары клиентского сертификата и ключа.
  */
 export function getSberHttpsAgent(params: SberMtlsAgentParams): https.Agent {
+  checkAndWarnClientCertificateExpiry(params.certPem);
+
   const cacheKey = createHash("sha256")
     .update(`${params.certPem}\0${params.keyPem}\0${params.extraCaPem ?? ""}`)
     .digest("hex");

@@ -1,4 +1,5 @@
 import { execFileSync } from "node:child_process";
+import { X509Certificate } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import readline from "node:readline";
@@ -128,7 +129,21 @@ async function main() {
     return;
   }
 
+  let validToIso = null;
+  try {
+    const cert = new X509Certificate(clientCertPem);
+    const parsedMs = Date.parse(cert.validTo);
+    if (Number.isFinite(parsedMs)) {
+      validToIso = new Date(parsedMs).toISOString();
+    }
+  } catch {
+    // Игнорируем ошибку парсинга, если openssl вернул нестандартный заголовок.
+  }
+
   console.log("\n# Скопируйте эти переменные в frontend/.env или в настройки Timeweb App Platform:\n");
+  if (validToIso) {
+    console.log(`# Срок действия клиентского сертификата (validTo): ${validToIso}`);
+  }
   console.log(`SBER_CLIENT_CERT_BASE64=${Buffer.from(clientCertPem, "utf8").toString("base64")}`);
   console.log(`SBER_CLIENT_KEY_BASE64=${Buffer.from(clientKeyPem, "utf8").toString("base64")}`);
   if (caCertsPem) {
