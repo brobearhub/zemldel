@@ -59,11 +59,33 @@ backend либо обеспечить проксирование `/socket.io` н
 | `SOCKET_JWT_SECRET` | Тот же секрет, что у backend. |
 | `YANDEX_CLIENT_ID` | Необязательно: ClientID из `oauth.yandex.ru` для включения входа/регистрации через Яндекс ID (`Redirect URI`: `{NEXTAUTH_URL}/api/auth/callback/yandex`). |
 | `YANDEX_CLIENT_SECRET` | Необязательно: Client secret из `oauth.yandex.ru` (парой к `YANDEX_CLIENT_ID`). |
+| `SBER_CLIENT_ID` | Необязательно: Client ID из ЛК Сбер ID для включения входа/регистрации (`Redirect URI`: `{NEXTAUTH_URL}/api/auth/callback/sber`). |
+| `SBER_CLIENT_SECRET` | Необязательно: Client Secret из ЛК Сбер ID. |
+| `SBER_CLIENT_CERT_BASE64` | Необязательно: клиентский PEM-сертификат из `.p12`, закодированный в однострочный base64. |
+| `SBER_CLIENT_KEY_BASE64` | Необязательно: закрытый PEM-ключ из `.p12`, закодированный в однострочный base64. |
+| `SBER_CA_CERT_BASE64` | Необязательно: дополнительная цепочка УЦ в base64 (из `.p12` или сертификаты Минцифры). |
+| `SBER_SCOPE` | Необязательно: список scope Сбер ID (по умолчанию `openid name email`). |
 | `MAINTENANCE_MODE` | Необязательно: `true` включает страницу технических работ. |
 
 Секреты передаются при запуске контейнера через настройки платформы. Они не
 объявлены как `ARG`, не нужны для сборки и не должны сохраняться в образе.
 Локальные `.env*` исключены из контекста Docker через `.dockerignore`.
+
+### Подготовка mTLS-сертификата Сбер ID
+
+Для запросов к `oauth.sber.ru` требуется клиентский сертификат из файла `.p12`, выданного в ЛК Сбер ID, а также доверие к корневым сертификатам УЦ Минцифры.
+
+1. В панели Timeweb App Platform для **frontend-приложения** в разделе **Настройки → Сертификаты Минцифры и ТЦИ** включите сертификаты Минцифры (образ `frontend/Dockerfile` содержит пакет `ca-certificates`).
+2. Локально распакуйте скачанный `.p12` в переменные `SBER_*` без сохранения незашифрованного ключа на диск:
+   ```sh
+   cd frontend && node scripts/prepare-sber-certs.mjs /абсолютный/путь/к/cert.p12
+   ```
+   Эквивалент через `openssl` (флаг `-legacy` нужен в OpenSSL 3/4 для старых алгоритмов шифрования внутри `.p12`):
+   ```sh
+   openssl pkcs12 -in cert.p12 -clcerts -nokeys -legacy | base64 | tr -d '\n'
+   openssl pkcs12 -in cert.p12 -nocerts -nodes -legacy | base64 | tr -d '\n'
+   ```
+3. Добавьте полученные `SBER_CLIENT_ID`, `SBER_CLIENT_SECRET`, `SBER_CLIENT_CERT_BASE64`, `SBER_CLIENT_KEY_BASE64` (и `SBER_CA_CERT_BASE64`, если скрипт его вывел) в переменные запуска frontend в Timeweb App Platform.
 
 ## Проверка локально
 

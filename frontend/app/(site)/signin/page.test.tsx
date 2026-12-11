@@ -143,3 +143,23 @@ it("отображает кнопку Яндекс ID под основной ф
   expect(await screen.findByLabelText("Пароль", { selector: "input" })).toBeVisible();
   expect(screen.queryByRole("button", { name: "Войти с Яндекс ID" })).not.toBeInTheDocument();
 });
+
+it("показывает кнопку входа по Сбер ID и запускает signIn('sber')", async () => {
+  mocks.signIn.mockResolvedValueOnce({ ok: true });
+  render(
+    <OAuthProvidersConfigProvider providers={["yandex", "sber"]}>
+      <SignInPage />
+    </OAuthProvidersConfigProvider>,
+  );
+
+  expect(screen.getByRole("button", { name: "Войти с Яндекс ID" })).toBeVisible();
+  const sberButton = screen.getByRole("button", { name: "Войти по Сбер ID" });
+  expect(sberButton).toBeVisible();
+
+  fireEvent.click(sberButton);
+  await waitFor(() =>
+    expect(mocks.signIn).toHaveBeenCalledWith("sber", {
+      callbackUrl: "/signin?returnTo=%2Fprofile",
+    }),
+  );
+});

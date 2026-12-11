@@ -39,7 +39,7 @@ ENV HOSTNAME=0.0.0.0
 
 # curl is also used by the existing deploy/docker-compose.prod.yml healthcheck.
 RUN apt-get update \
-  && apt-get install -y --no-install-recommends curl \
+  && apt-get install -y --no-install-recommends ca-certificates curl \
   && rm -rf /var/lib/apt/lists/*
 
 # Standalone contains only traced runtime dependencies; no second npm install.

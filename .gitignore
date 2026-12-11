@@ -43,6 +43,11 @@ override.tf.json
 *-key.json
 authorized_key.json
 *.pem
+*.p12
+*.pfx
+*.key
+*.crt
+*.cer
 !infra/terraform/cloud-certs/.gitkeep
 
 # OS / IDE

@@ -2,6 +2,7 @@ import "server-only";
 
 import type { Provider } from "next-auth/providers/index";
 import type { OAuthProviderId } from "@/shared/config/oauth-providers";
+import { sberOAuthAdapter } from "./sber";
 import type { OAuthProviderAdapter } from "./types";
 import { yandexOAuthAdapter } from "./yandex";
 
@@ -11,6 +12,7 @@ import { yandexOAuthAdapter } from "./yandex";
  */
 export const OAUTH_PROVIDER_ADAPTERS: readonly OAuthProviderAdapter[] = [
   yandexOAuthAdapter,
+  sberOAuthAdapter,
 ];
 
 export function getEnabledOAuthProviderIds(): OAuthProviderId[] {

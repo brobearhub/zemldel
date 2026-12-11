@@ -57,6 +57,7 @@ export function buildAuthOptions(): NextAuthOptions {
     },
     pages: {
       signIn: "/signin",
+      error: "/signin/unavailable",
     },
     providers: [
       CredentialsProvider({

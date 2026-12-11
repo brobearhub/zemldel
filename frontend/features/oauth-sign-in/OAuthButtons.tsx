@@ -11,6 +11,7 @@ import {
 } from "@/shared/config/oauth-providers";
 import { useEnabledOAuthProviders } from "@/shared/config/oauth-providers-config";
 import { buildOAuthCallbackUrl } from "./build-oauth-callback-url";
+import { rememberLastOAuthAttempt } from "./last-oauth-attempt";
 import { OAuthProviderIcon } from "./OAuthProviderIcon";
 
 type Props = {
@@ -40,6 +41,7 @@ export function OAuthButtons({ mode, disabled = false, searchParams }: Props) {
   const handleClick = async (providerId: OAuthProviderId) => {
     if (disabled || activeProvider) return;
     setActiveProvider(providerId);
+    rememberLastOAuthAttempt({ provider: providerId, mode });
     reachMetrikaGoal("oauth_auth_started", { provider: providerId, mode });
     try {
       const callbackUrl = buildOAuthCallbackUrl(searchParams);
