@@ -16,6 +16,7 @@ import {
   Switch,
 } from "@mui/material";
 import PersonOutlineIcon from "@mui/icons-material/PersonOutlineOutlined";
+import BadgeOutlinedIcon from "@mui/icons-material/BadgeOutlined";
 import TrendingUpIcon from "@mui/icons-material/TrendingUp";
 import DescriptionOutlinedIcon from "@mui/icons-material/DescriptionOutlined";
 import ChatOutlinedIcon from "@mui/icons-material/ChatOutlined";
@@ -78,7 +79,7 @@ export function ProSettingsMenu({ onNavigate }: { onNavigate?: () => void }) {
   return (
     <List disablePadding aria-label="Разделы настроек">
       {!isEmployee ? link("/pro/settings/profile", "Мой профиль", <PersonOutlineIcon />) : null}
-      {link("/pro/settings/account", "Мои данные", <PersonOutlineIcon />)}
+      {link("/pro/settings/account", "Мои данные", <BadgeOutlinedIcon />)}
       {!isEmployee ? <>
       {link("/pro/settings/promotion", "Продвижение", <TrendingUpIcon />)}
       <ListItemButton

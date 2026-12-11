@@ -43,6 +43,12 @@ const setup = (collapsed = false, tariffsEnabled = false) =>
     </TariffsConfigProvider>,
   );
 
+function collectListIconIds(container: HTMLElement): string[] {
+  return [...container.querySelectorAll(".MuiListItemIcon-root svg[data-testid]")].map(
+    (icon) => icon.getAttribute("data-testid") ?? "",
+  );
+}
+
 describe("Меню исполнителя", () => {
   it("обновляет счётчик чатов в свёрнутом меню", () => {
     chatState.pathname = "/pro/chats/request-1";
@@ -88,6 +94,8 @@ describe("Меню исполнителя", () => {
     expect(
       within(menu).getByRole("link", { name: "Задачи команды" }),
     ).toHaveAttribute("href", "/pro/team/tasks");
+    const menuIcons = collectListIconIds(menu);
+    expect(new Set(menuIcons).size).toBe(menuIcons.length);
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Настройки" }));
     const settings = screen.getByRole("region", { name: "Настройки" });
@@ -115,6 +123,8 @@ describe("Меню исполнителя", () => {
       "/pro/settings/tariff",
     ]);
     const theme = within(settings).getByRole("switch", { name: "Тема" });
+    const settingsIcons = collectListIconIds(settings);
+    expect(new Set(settingsIcons).size).toBe(settingsIcons.length);
     expect(within(settings).getByRole("button", { name: "Выйти" })).toBeInTheDocument();
     expect(theme).toHaveAttribute("aria-checked", "false");
     fireEvent.click(theme);

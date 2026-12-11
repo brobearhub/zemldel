@@ -24,7 +24,8 @@ import LockOutlined from "@mui/icons-material/LockOutlined";
 import ChatOutlined from "@mui/icons-material/ChatOutlined";
 import LocalOfferOutlined from "@mui/icons-material/LocalOfferOutlined";
 import TrendingUpOutlined from "@mui/icons-material/TrendingUpOutlined";
-import DescriptionOutlined from "@mui/icons-material/DescriptionOutlined";
+import QuickreplyOutlined from "@mui/icons-material/QuickreplyOutlined";
+import ChecklistOutlined from "@mui/icons-material/ChecklistOutlined";
 import LogoutRounded from "@mui/icons-material/LogoutRounded";
 import LightModeOutlined from "@mui/icons-material/LightModeOutlined";
 import DarkModeOutlined from "@mui/icons-material/DarkModeOutlined";
@@ -271,12 +272,12 @@ export function CabinetSettingsPanel({
               {row(
                 "/pro/settings/templates/replies",
                 "Ответы клиенту",
-                <DescriptionOutlined />,
+                <QuickreplyOutlined />,
               )}
               {row(
                 "/pro/settings/templates/stage-statuses",
                 "Статусы этапов",
-                <DescriptionOutlined />,
+                <ChecklistOutlined />,
               )}
             </List>
           </>

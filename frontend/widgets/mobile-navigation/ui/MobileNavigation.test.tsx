@@ -100,6 +100,12 @@ function setup(
   return userEvent.setup();
 }
 
+function collectListIconIds(container: HTMLElement): string[] {
+  return [...container.querySelectorAll(".MuiListItemIcon-root svg[data-testid]")].map(
+    (icon) => icon.getAttribute("data-testid") ?? "",
+  );
+}
+
 describe("Единое мобильное меню", () => {
   it("раскрывает пустую публичную полоску без изменения настройки кабинета", async () => {
     localStorage.setItem("ui.sidebar.pro.collapsed", "0");
@@ -153,6 +159,9 @@ describe("Единое мобильное меню", () => {
     await user.click(screen.getByRole("button", { name: "Открыть меню" }));
     const menu = screen.getByRole("dialog", { name: "Компания" });
     expect(within(menu).queryByRole("link", { name: "О проекте и контакты" })).not.toBeInTheDocument();
+    const providerNav = within(menu).getByRole("navigation", { name: "Меню исполнителя" });
+    const providerIcons = collectListIconIds(providerNav);
+    expect(new Set(providerIcons).size).toBe(providerIcons.length);
     for (const item of [...REQUEST_ITEMS, ...NAV_ITEMS, INTEREST_ITEM]) {
       expect(
         within(menu).getByRole("link", { name: item.label }),
@@ -227,6 +236,10 @@ describe("Единое мобильное меню", () => {
     expect(
       within(settings).getByRole("button", { name: "Выйти" }),
     ).toBeInTheDocument();
+    const settingsIcons = collectListIconIds(
+      within(settings).getByRole("region", { name: "Настройки" }),
+    );
+    expect(new Set(settingsIcons).size).toBe(settingsIcons.length);
     await user.click(
       within(settings).getByRole("link", { name: "Мои данные" }),
     );
@@ -285,6 +298,9 @@ describe("Единое мобильное меню", () => {
       screen.queryByRole("link", { name: "Мои заявки" }),
     ).not.toBeInTheDocument();
     const menu = screen.getByRole("dialog", { name: "Иван Иванов" });
+    const customerNav = within(menu).getByRole("navigation", { name: "Меню сайта" });
+    const customerIcons = collectListIconIds(customerNav);
+    expect(new Set(customerIcons).size).toBe(customerIcons.length);
     expect(within(menu).queryByRole("link", { name: "О проекте и контакты" })).not.toBeInTheDocument();
     const cabinet = within(menu).getByRole("list", { name: "Личный кабинет" });
     expect(
@@ -315,6 +331,9 @@ describe("Единое мобильное меню", () => {
     expect(
       screen.queryByRole("link", { name: "Мой профиль" }),
     ).not.toBeInTheDocument();
+    const guestNav = screen.getByRole("navigation", { name: "Меню сайта" });
+    const guestIcons = collectListIconIds(guestNav);
+    expect(new Set(guestIcons).size).toBe(guestIcons.length);
   });
 });
 
