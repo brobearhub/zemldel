@@ -19,7 +19,9 @@ import {
 } from "@mui/material";
 import AddRounded from "@mui/icons-material/AddRounded";
 import PersonOutlineRounded from "@mui/icons-material/PersonOutlineRounded";
+import WorkOutlineOutlined from "@mui/icons-material/WorkOutlineOutlined";
 import ChatOutlined from "@mui/icons-material/ChatOutlined";
+import CampaignOutlined from "@mui/icons-material/CampaignOutlined";
 import AdminPanelSettingsOutlined from "@mui/icons-material/AdminPanelSettingsOutlined";
 import AssignmentOutlined from "@mui/icons-material/AssignmentOutlined";
 import LightModeOutlined from "@mui/icons-material/LightModeOutlined";
@@ -325,7 +327,7 @@ export function CabinetNavigationPanel({
         <List disablePadding>
           {row(CUSTOMER_HOME_NAV.href, CUSTOMER_HOME_NAV.label, CUSTOMER_HOME_NAV.icon)}
           {row("/lands", "Участки", <LandscapeOutlined />, pathname === "/lands")}
-          {authenticated ? row("/lands/mine", "Мои объявления", <LandscapeOutlined />, pathname.startsWith("/lands/") && !pathname.match(/^\/lands\/[a-f0-9-]{36}$/)) : null}
+          {authenticated ? row("/lands/mine", "Мои объявления", <CampaignOutlined />, pathname.startsWith("/lands/") && !pathname.match(/^\/lands\/[a-f0-9-]{36}$/)) : null}
           {authenticated
             ? row(
                 provider ? "/pro/chats" : "/profile/chats",
@@ -501,7 +503,7 @@ export function CabinetNavigationPanel({
               {row(
                 "/signin?returnTo=%2Fpro%2Frequests%2Ffeed",
                 "Войти как исполнитель",
-                <PersonOutlineRounded />,
+                <WorkOutlineOutlined />,
                 false,
               )}
               {row("/signup", "Регистрация", <AddRounded />)}

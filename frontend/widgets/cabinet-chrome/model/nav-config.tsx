@@ -1,6 +1,8 @@
 "use client";
 
-import FavoriteBorderRoundedIcon from "@mui/icons-material/FavoriteBorderRounded";
+import MapOutlinedIcon from "@mui/icons-material/MapOutlined";
+import BookmarkBorderOutlinedIcon from "@mui/icons-material/BookmarkBorderOutlined";
+import PersonAddOutlinedIcon from "@mui/icons-material/PersonAddOutlined";
 import type { ReactNode } from "react";
 import HomeOutlinedIcon from "@mui/icons-material/HomeOutlined";
 import DescriptionOutlinedIcon from "@mui/icons-material/DescriptionOutlined";
@@ -9,7 +11,6 @@ import ChatOutlinedIcon from "@mui/icons-material/ChatOutlined";
 import DynamicFeedOutlinedIcon from "@mui/icons-material/DynamicFeedOutlined";
 import ViewKanbanOutlinedIcon from "@mui/icons-material/ViewKanbanOutlined";
 import DashboardOutlinedIcon from "@mui/icons-material/DashboardOutlined";
-import PeopleOutlineOutlinedIcon from "@mui/icons-material/PeopleOutlineOutlined";
 import Groups2OutlinedIcon from "@mui/icons-material/Groups2Outlined";
 import FormatListBulletedOutlinedIcon from "@mui/icons-material/FormatListBulletedOutlined";
 import SettingsOutlinedIcon from "@mui/icons-material/SettingsOutlined";
@@ -213,7 +214,7 @@ const providerSections: readonly CabinetNavItem[] = [
     key: "team",
     label: "Команда",
     href: "/pro/team/add-manager",
-    icon: <PeopleOutlineOutlinedIcon />,
+    icon: <PersonAddOutlinedIcon />,
     isActive: ({ pathname }) => pathname.startsWith("/pro/team/"),
   },
   {
@@ -306,10 +307,10 @@ export const PROVIDER_HEADER_NAV: readonly CabinetNavItem[] = [
 ];
 
 export const CUSTOMER_FAVORITES_NAV: readonly CabinetNavItem[] = [
-  { key: "favorite-lands", label: "Участки", href: "/lands?favorites=1", icon: <FavoriteBorderRoundedIcon />, isActive: ({ pathname, searchParams }) => pathname === "/lands" && searchParams.get("favorites") === "1" },
-  { key: "favorite-services", label: "Услуги", href: "/profile/favorites/services", icon: <FavoriteBorderRoundedIcon />, isActive: ({ pathname }) => pathname === "/profile/favorites/services" },
-  { key: "favorite-providers", label: "Исполнители", href: "/profile/favorites/providers", icon: <PersonOutlineOutlinedIcon />, isActive: ({ pathname }) => pathname === "/profile/favorites/providers" },
-  { key: "favorite-stories", label: "Сторис", href: "/profile?section=stories&view=saved", icon: <DataSaverOnIcon />, isActive: ({ pathname, searchParams }) => pathname === "/profile" && searchParams.get("section") === "stories" && searchParams.get("view") === "saved" },
+  { key: "favorite-lands", label: "Участки", href: "/lands?favorites=1", icon: <MapOutlinedIcon />, isActive: ({ pathname, searchParams }) => pathname === "/lands" && searchParams.get("favorites") === "1" },
+  { key: "favorite-services", label: "Услуги", href: "/profile/favorites/services", icon: <FormatListBulletedOutlinedIcon />, isActive: ({ pathname }) => pathname === "/profile/favorites/services" },
+  { key: "favorite-providers", label: "Исполнители", href: "/profile/favorites/providers", icon: <Groups2OutlinedIcon />, isActive: ({ pathname }) => pathname === "/profile/favorites/providers" },
+  { key: "favorite-stories", label: "Сторис", href: "/profile?section=stories&view=saved", icon: <BookmarkBorderOutlinedIcon />, isActive: ({ pathname, searchParams }) => pathname === "/profile" && searchParams.get("section") === "stories" && searchParams.get("view") === "saved" },
 ];
 
 export const EMPLOYEE_HEADER_NAV: readonly CabinetNavItem[] = [

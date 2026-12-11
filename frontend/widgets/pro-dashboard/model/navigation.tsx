@@ -9,7 +9,8 @@ import FormatListBulletedOutlinedIcon from "@mui/icons-material/FormatListBullet
 import DataSaverOnIcon from "@mui/icons-material/DataSaverOn";
 import ChatBubbleOutlineRoundedIcon from "@mui/icons-material/ChatBubbleOutlineRounded";
 import HandshakeOutlinedIcon from "@mui/icons-material/HandshakeOutlined";
-import PeopleOutlineOutlinedIcon from "@mui/icons-material/PeopleOutlineOutlined";
+import PersonAddOutlinedIcon from "@mui/icons-material/PersonAddOutlined";
+import AssignmentOutlinedIcon from "@mui/icons-material/AssignmentOutlined";
 
 export type SidebarNavItem = {
   href: string;
@@ -46,7 +47,7 @@ export const TEAM_ITEMS: readonly SidebarNavItem[] = [
   {
     href: "/pro/team/add-manager",
     label: "Команда",
-    icon: <PeopleOutlineOutlinedIcon />,
+    icon: <PersonAddOutlinedIcon />,
     active: (pathname) => pathname === "/pro/team/add-manager",
   },
   {
@@ -58,7 +59,7 @@ export const TEAM_ITEMS: readonly SidebarNavItem[] = [
   {
     href: "/pro/team/tasks",
     label: "Задачи команды",
-    icon: null,
+    icon: <AssignmentOutlinedIcon />,
     active: (pathname) => pathname === "/pro/team/tasks",
   },
 ];
