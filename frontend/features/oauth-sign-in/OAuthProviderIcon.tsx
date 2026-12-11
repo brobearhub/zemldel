@@ -19,6 +19,34 @@ export function OAuthProviderIcon({ provider }: { readonly provider: OAuthProvid
     );
   }
 
+  if (provider === "sber") {
+    return (
+      <Box
+        component="svg"
+        aria-hidden
+        viewBox="0 0 24 24"
+        sx={{ width: 22, height: 22, flexShrink: 0, display: "block" }}
+      >
+        <circle cx="12" cy="12" r="11" fill="#21A038" />
+        <path
+          fill="none"
+          stroke="#FFFFFF"
+          strokeWidth="1.9"
+          strokeLinecap="round"
+          d="M17.7 10.15A6 6 0 1 1 15 6.8"
+        />
+        <path
+          fill="none"
+          stroke="#FFFFFF"
+          strokeWidth="1.9"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+          d="M8.9 11.3 12 13.8l5.6-6"
+        />
+      </Box>
+    );
+  }
+
   return (
     <Box
       component="svg"

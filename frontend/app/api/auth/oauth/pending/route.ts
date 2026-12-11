@@ -44,7 +44,7 @@ export function GET(request: NextRequest) {
   const token = request.nextUrl.searchParams.get("token")?.trim() ?? "";
 
   if (!PROOF_TOKEN_PATTERN.test(token)) {
-    const fallbackUrl = new URL("/signin?error=OAuthCallback", baseOrigin);
+    const fallbackUrl = new URL("/signin/unavailable?error=OAuthCallback", baseOrigin);
     return NextResponse.redirect(fallbackUrl, 302);
   }
 

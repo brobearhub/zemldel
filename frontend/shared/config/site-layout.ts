@@ -6,6 +6,7 @@
 /** Auth-страницы на весь экран: без spacer (фон под fixed header). */
 const FULL_BLEED_AUTH_PATHS = new Set([
   "/signin",
+  "/signin/unavailable",
   "/signup",
   "/welcome",
   "/forgot-password",
