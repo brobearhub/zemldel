@@ -1,7 +1,17 @@
 /** @vitest-environment node */
+import { X509Certificate } from "node:crypto";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { OAuthConfig } from "next-auth/providers/oauth";
-import { decodePemFromEnv, extractSafeOAuthError } from "./sber-mtls";
+import {
+  RUSSIAN_TRUSTED_ROOT_CA_PEM,
+  RUSSIAN_TRUSTED_SUB_CA_PEM,
+} from "./russian-trusted-ca";
+import {
+  buildSberTrustedCaList,
+  decodePemFromEnv,
+  extractSafeOAuthError,
+  inspectClientCertificateExpiry,
+} from "./sber-mtls";
 import { sberOAuthAdapter, type SberProfile } from "./sber";
 
 const mocks = vi.hoisted(() => ({
@@ -68,6 +78,43 @@ describe("sber-mtls helpers", () => {
 
     expect(formatted).toBe("httpCode=400 httpMessage=Bad Request moreInformation=invalid_client");
     expect(formatted).not.toContain("must-not-leak");
+  });
+
+  it("встраивает валидную цепочку НУЦ Минцифры (Root CA + Sub CA) даже без SBER_CA_CERT_BASE64", () => {
+    const rootCert = new X509Certificate(RUSSIAN_TRUSTED_ROOT_CA_PEM);
+    const subCert = new X509Certificate(RUSSIAN_TRUSTED_SUB_CA_PEM);
+
+    expect(rootCert.subject).toContain("Russian Trusted Root CA");
+    expect(subCert.subject).toContain("Russian Trusted Sub CA");
+    expect(rootCert.verify(rootCert.publicKey)).toBe(true);
+    expect(subCert.verify(rootCert.publicKey)).toBe(true);
+
+    const trustedCas = buildSberTrustedCaList(null);
+    expect(trustedCas).toContain(RUSSIAN_TRUSTED_ROOT_CA_PEM);
+    expect(trustedCas).toContain(RUSSIAN_TRUSTED_SUB_CA_PEM);
+  });
+
+  it("определяет статус срока действия X.509-сертификата (valid / expiring_soon / expired) и игнорирует синтетический PEM", () => {
+    const subCert = new X509Certificate(RUSSIAN_TRUSTED_SUB_CA_PEM);
+    const expiresAtMs = Date.parse(subCert.validTo);
+    const dayMs = 86_400_000;
+
+    expect(inspectClientCertificateExpiry(RUSSIAN_TRUSTED_SUB_CA_PEM, expiresAtMs - 60 * dayMs)).toEqual({
+      status: "valid",
+      validTo: new Date(expiresAtMs).toISOString(),
+      daysRemaining: 60,
+    });
+    expect(inspectClientCertificateExpiry(RUSSIAN_TRUSTED_SUB_CA_PEM, expiresAtMs - 15 * dayMs)).toEqual({
+      status: "expiring_soon",
+      validTo: new Date(expiresAtMs).toISOString(),
+      daysRemaining: 15,
+    });
+    expect(inspectClientCertificateExpiry(RUSSIAN_TRUSTED_SUB_CA_PEM, expiresAtMs + 2 * dayMs)).toEqual({
+      status: "expired",
+      validTo: new Date(expiresAtMs).toISOString(),
+      daysRemaining: -2,
+    });
+    expect(inspectClientCertificateExpiry(TEST_CERT_PEM)).toBeNull();
   });
 });
 

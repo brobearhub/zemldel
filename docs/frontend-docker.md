@@ -87,6 +87,8 @@ backend либо обеспечить проксирование `/socket.io` н
    ```
 3. Добавьте полученные `SBER_CLIENT_ID`, `SBER_CLIENT_SECRET`, `SBER_CLIENT_CERT_BASE64`, `SBER_CLIENT_KEY_BASE64` (и `SBER_CA_CERT_BASE64`, если скрипт его вывел) в переменные запуска frontend в Timeweb App Platform.
 
+> Клиентский `.p12` Сбер ID выпускается на 1 год. За 30 дней до окончания срока действия в логах frontend появляется предупреждение с меткой `[sber-oauth]`. Для продления перевыпустите `.p12` в ЛК Сбер ID, заново прогоните `prepare-sber-certs.mjs` и обновите runtime-переменные `SBER_CLIENT_CERT_BASE64` и `SBER_CLIENT_KEY_BASE64` в Timeweb без пересборки образа.
+
 ## Проверка локально
 
 Из корня репозитория, для примера с production-адресами:
